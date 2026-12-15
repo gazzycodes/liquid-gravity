@@ -2,6 +2,9 @@ name: Emulator smoke test
 
 # Installs the newest released APK on an Android emulator, opens the game,
 # plays a level for a few seconds and saves screenshots plus the WebView log.
+permissions:
+  contents: write
+
 on:
   workflow_dispatch:
   push:
@@ -48,10 +51,11 @@ jobs:
             adb exec-out screencap -p > s3_turn.png
             adb logcat -d > logcat.txt || true
             grep -iE "chromium|console|liquid|AndroidRuntime|FATAL" logcat.txt > webview.txt || true
-      - uses: actions/upload-artifact@v4
+      - name: Keep results on the smoke-test release
         if: always()
-        with:
-          name: smoke
-          path: |
-            *.png
-            webview.txt
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view smoke-test -R ${{ github.repository }} >/dev/null 2>&1 || \
+            gh release create smoke-test -R ${{ github.repository }} --prerelease --title "Emulator smoke test" --notes "Screenshots and WebView log from the latest emulator run. Not a game build."
+          gh release upload smoke-test -R ${{ github.repository }} --clobber s1_title.png s2_level.png s3_turn.png webview.txt || true
