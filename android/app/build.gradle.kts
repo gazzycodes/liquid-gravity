@@ -1,0 +1,61 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+
+val buildNumber = (System.getenv("BUILD_NUMBER") ?: "1").toInt()
+
+android {
+    namespace = "com.gazzycodes.liquidgravity"
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId = "com.gazzycodes.liquidgravity"
+        minSdk = 26
+        targetSdk = 35
+        versionCode = buildNumber
+        versionName = "0.1.$buildNumber"
+    }
+
+    signingConfigs {
+        // Sideload key, kept in the repo so every build installs over the last one.
+        // A separate private upload key is used for Google Play.
+        create("sideload") {
+            storeFile = rootProject.file("keys/sideload.jks")
+            storePassword = "liquidgravity"
+            keyAlias = "sideload"
+            keyPassword = "liquidgravity"
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.getByName("sideload")
+        }
+        debug {
+            signingConfig = signingConfigs.getByName("sideload")
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
+
+    sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("webassets"))
+}
+
+val copyWeb by tasks.registering(Copy::class) {
+    from(rootProject.file("../web"))
+    into(layout.buildDirectory.dir("webassets/www"))
+}
+tasks.named("preBuild") { dependsOn(copyWeb) }
+
+dependencies {
+    implementation("androidx.webkit:webkit:1.12.1")
+    implementation("androidx.core:core-ktx:1.15.0")
+}

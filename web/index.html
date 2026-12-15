@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#05060f">
+<title>Liquid Gravity</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="gl"></canvas>
+<canvas id="hud2d"></canvas>
+
+<div id="tap-hint-l" class="tap-hint l"><svg viewBox="0 0 40 40"><path d="M12 10 A13 13 0 1 1 9 26" /><path d="M16 6 L11 11 L17 15" /></svg></div>
+<div id="tap-hint-r" class="tap-hint r"><svg viewBox="0 0 40 40"><path d="M28 10 A13 13 0 1 0 31 26" /><path d="M24 6 L29 11 L23 15" /></svg></div>
+
+<section id="screen-title" class="screen">
+  <div class="title-top">
+    <h1 class="logo"><span>LIQUID</span><span>GRAVITY</span></h1>
+    <p class="tag">Turn the world. Pour the light.</p>
+  </div>
+  <div class="title-bottom">
+    <button id="btn-play" class="btn primary">Play</button>
+    <div class="row">
+      <button id="btn-daily" class="btn glass"><b>Daily drop</b><small id="daily-sub">New level today</small></button>
+      <button id="btn-levels" class="btn glass"><b>Levels</b><small><span class="star-ic"></span> <span id="title-stars">0</span></small></button>
+    </div>
+    <button id="btn-settings" class="icon-btn" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></button>
+  </div>
+</section>
+
+<section id="screen-levels" class="screen">
+  <header class="bar"><button id="btn-levels-back" class="icon-btn" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2>Levels</h2><span></span></header>
+  <div id="level-grid"></div>
+</section>
+
+<section id="hud" class="screen">
+  <header class="bar">
+    <button id="btn-hud-back" class="icon-btn" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <div class="hud-mid"><div id="hud-title"></div><div class="taps"><span id="hud-taps">0</span><small id="hud-par">par 1</small></div></div>
+    <button id="btn-hud-restart" class="icon-btn" aria-label="Restart"><svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.05-4.95"/><path d="M19 4.5V8h-3.5"/></svg></button>
+  </header>
+  <div id="toast"></div>
+</section>
+
+<section id="overlay-result" class="screen">
+  <div class="card">
+    <div id="res-stars"><i></i><i></i><i></i></div>
+    <h2 id="res-title">Poured!</h2>
+    <p id="res-sub"></p>
+    <p id="res-best" class="dim"></p>
+    <div class="row">
+      <button id="btn-res-replay" class="btn glass">Replay</button>
+      <button id="btn-res-share" class="btn glass">Share</button>
+      <button id="btn-res-next" class="btn primary">Next</button>
+    </div>
+  </div>
+</section>
+
+<section id="overlay-settings" class="screen">
+  <div class="card">
+    <h2>Settings</h2>
+    <button id="set-sound" class="toggle">Sound effects<i></i></button>
+    <button id="set-music" class="toggle">Music<i></i></button>
+    <button id="set-haptics" class="toggle">Vibration<i></i></button>
+    <button id="btn-settings-close" class="btn primary">Done</button>
+  </div>
+</section>
+
+<div id="fatal"></div>
+
+<script src="js/data.js"></script>
+<script src="js/sim.js"></script>
+<script src="js/levels.js"></script>
+<script src="js/fx.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/render.js"></script>
+<script src="js/game.js"></script>
+<script>window.addEventListener('load', function () { new LG.Game(); });</script>
+</body>
+</html>
