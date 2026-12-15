@@ -46,7 +46,8 @@ jobs:
             sleep 3
             adb exec-out screencap -p > s1_title.png
             adb shell input tap 540 1800
-            sleep 4
+            sleep 6
+            adb logcat -d -s LiquidGravity:I | grep -q "LG level" || { adb shell input tap 540 1800; sleep 6; }
             adb exec-out screencap -p > s2_level.png
             adb shell input tap 900 1400
             sleep 5

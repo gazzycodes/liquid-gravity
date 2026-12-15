@@ -189,7 +189,7 @@
   };
 
   Game.prototype.playLevel = function (i) {
-    this.mode = 'level'; this.levelIndex = i;
+    this.mode = 'level'; this.levelIndex = i; console.info('LG level ' + (i + 1));
     this.state = 'play';
     this.loadSim(LG.LEVELS[i]);
     this.show('hud');
@@ -235,7 +235,7 @@
   // ---------- input ----------
   Game.prototype.bindUI = function () {
     var self = this;
-    var unlockAudio = function () { self.audio.init(); if (self.audio.ctx && self.renderer) self.audio.startPad(self.renderer.theme.chord); };
+    var unlockAudio = function () { try { self.audio.init(); if (self.audio.ctx && self.renderer) self.audio.startPad(self.renderer.theme.chord); } catch (e) { console.warn('audio: ' + e.message); } };
     document.addEventListener('pointerdown', unlockAudio, true);
 
     this.canvas.addEventListener('pointerdown', function (e) {
