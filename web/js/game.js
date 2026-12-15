@@ -324,16 +324,7 @@
     this.fx.update(dt, gx, gy);
     if (this.state === 'play' || this.state === 'result') this.checkEnd(dt);
     this.renderer.render(sim, v, this.fx, this.time, dt);
-    this.frameNo = (this.frameNo || 0) + 1;
-    if (this.frameNo === 40 || this.frameNo === 80) this.checkGraphics();
     this.drawHud2d();
-  };
-
-  // If the screen comes out black, fall back to 8-bit buffers once.
-  Game.prototype.checkGraphics = function () {
-    var d = this.renderer.diagnose();
-    console.info('LG graphics check ' + this.frameNo + ': ' + JSON.stringify(d));
-    if (this.frameNo === 40 && d.scene === 0 && this.renderer.halfFloat) { this.renderer.safeMode(); console.info('LG switched to 8-bit buffers'); }
   };
 
   Game.prototype.trackPerf = function (dt) {
