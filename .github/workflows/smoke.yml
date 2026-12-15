@@ -25,7 +25,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag=$(gh release list -R ${{ github.repository }} --limit 1 --json tagName -q '.[0].tagName')
+          tag=$(gh release list -R ${{ github.repository }} --exclude-drafts --limit 20 --json tagName -q '[.[] | select(.tagName | startswith("build-"))][0].tagName')
           gh release download "$tag" -R ${{ github.repository }} -p '*.apk' -O app.apk
           ls -la app.apk
       - name: Run on emulator
@@ -51,11 +51,11 @@ jobs:
             adb exec-out screencap -p > s3_turn.png
             adb logcat -d > logcat.txt || true
             grep -iE "chromium|console|liquid|AndroidRuntime|FATAL" logcat.txt > webview.txt || true
-      - name: Keep results on the smoke-test release
+      - name: Keep results on a draft release (not shown to players)
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view smoke-test -R ${{ github.repository }} >/dev/null 2>&1 || \
-            gh release create smoke-test -R ${{ github.repository }} --prerelease --title "Emulator smoke test" --notes "Screenshots and WebView log from the latest emulator run. Not a game build."
+            gh release create smoke-test -R ${{ github.repository }} --draft --title "Emulator smoke test" --notes "Screenshots and WebView log from the latest emulator run. Not a game build."
           gh release upload smoke-test -R ${{ github.repository }} --clobber s1_title.png s2_level.png s3_turn.png webview.txt || true
