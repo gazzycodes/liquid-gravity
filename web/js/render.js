@@ -247,6 +247,8 @@
     this.gl = gl; this.canvas = canvas;
     this.halfFloat = !!gl.getExtension('EXT_color_buffer_float') || !!gl.getExtension('EXT_color_buffer_half_float');
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    var dbg = gl.getExtension('WEBGL_debug_renderer_info');
+    this.info = (dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)) + (this.halfFloat ? ', float buffers' : ', 8-bit buffers');
     this.pSplat = program(gl, VS_SPLAT, FS_SPLAT);
     this.pComp = program(gl, VS_FULL, FS_COMP);
     this.pFx = program(gl, VS_FX, FS_FX);

@@ -7,9 +7,9 @@ permissions:
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: [".github/workflows/smoke.yml"]
+  workflow_run:
+    workflows: ["Android build"]
+    types: [completed]
 
 jobs:
   smoke:
@@ -39,18 +39,19 @@ jobs:
           disable-animations: true
           script: |
             adb install -r app.apk
+            adb shell settings put secure immersive_mode_confirmations confirmed
             adb logcat -c
             adb shell am start -n com.gazzycodes.liquidgravity/.MainActivity
-            sleep 25
+            sleep 30
             adb exec-out screencap -p > s1_title.png
-            adb shell input tap 540 1150
+            adb shell input tap 540 1800
             sleep 4
             adb exec-out screencap -p > s2_level.png
             adb shell input tap 900 1400
             sleep 5
             adb exec-out screencap -p > s3_turn.png
             adb logcat -d > logcat.txt || true
-            grep -iE "chromium|console|liquid|AndroidRuntime|FATAL" logcat.txt > webview.txt || true
+            grep -E "LiquidGravity|AndroidRuntime|FATAL|chromium" logcat.txt | grep -v CronetUrlRequest > webview.txt || true
       - name: Keep results on a draft release (not shown to players)
         if: always()
         env:
@@ -58,4 +59,5 @@ jobs:
         run: |
           gh release view smoke-test -R ${{ github.repository }} >/dev/null 2>&1 || \
             gh release create smoke-test -R ${{ github.repository }} --draft --title "Emulator smoke test" --notes "Screenshots and WebView log from the latest emulator run. Not a game build."
+          gh release edit smoke-test -R ${{ github.repository }} --draft=true || true
           gh release upload smoke-test -R ${{ github.repository }} --clobber s1_title.png s2_level.png s3_turn.png webview.txt || true

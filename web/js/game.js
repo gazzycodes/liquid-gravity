@@ -98,6 +98,10 @@
     this.running = true;
     var self = this;
     this._loop = function (ts) { self.frame(ts); };
+    setTimeout(function () {
+      var ft = self.frameTimes, avg = ft.length ? ft.reduce(function (a, b) { return a + b; }, 0) / ft.length : 0;
+      console.info('LG started: ' + self.renderer.info + ', ' + (avg ? Math.round(1 / avg) : '?') + ' fps, scale ' + self.renderScale.toFixed(2));
+    }, 6000);
     requestAnimationFrame(this._loop);
   }
 
