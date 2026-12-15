@@ -493,5 +493,27 @@
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
 
+  // Reads back a few pixels to check the pipeline really draws. Call right after render().
+  Renderer.prototype.diagnose = function () {
+    var gl = this.gl, px = new Uint8Array(4), out = { err: gl.getError(), lost: gl.isContextLost(), half: this.halfFloat };
+    var self = this;
+    function status(t) { gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb); var s = gl.checkFramebufferStatus(gl.FRAMEBUFFER); return s === gl.FRAMEBUFFER_COMPLETE ? 'ok' : s; }
+    out.fluid = status(this.tFluid); out.sceneFb = status(this.tScene);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.tScene.fb);
+    var sum = 0, pts = [[0.5, 0.5], [0.2, 0.15], [0.8, 0.85]];
+    pts.forEach(function (p) { gl.readPixels(Math.floor(self.w * p[0]), Math.floor(self.h * p[1]), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); sum += px[0] + px[1] + px[2]; });
+    out.scene = sum;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    sum = 0;
+    pts.forEach(function (p) { gl.readPixels(Math.floor(self.w * p[0]), Math.floor(self.h * p[1]), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); sum += px[0] + px[1] + px[2]; });
+    out.screen = sum; out.err2 = gl.getError(); out.size = this.w + 'x' + this.h;
+    return out;
+  };
+
+  // Rebuild the render targets with plain 8-bit textures (fallback for odd GPUs).
+  Renderer.prototype.safeMode = function () {
+    this.halfFloat = false; var w = this.w, h = this.h; this.w = 0; this.resize(w, h);
+  };
+
   LG.Renderer = Renderer;
 })(window);
