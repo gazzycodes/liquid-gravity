@@ -4,7 +4,7 @@
 // Usage: node tools/check_stranded.js <firstLevel> <lastLevel> [randomRuns]
 const path = require('path');
 const Sim = require(path.join(__dirname, '../web/js/sim.js'));
-const L = require(path.join(__dirname, '../web/js/levels.js'));
+const L = require(process.env.LEVELS ? path.resolve(process.env.LEVELS) : path.join(__dirname, '../web/js/levels.js'));
 const HALF = Math.PI / 2, DT = 1 / 60, K = 150, C = 2 * Math.sqrt(K) * 0.68;
 function frames(sim, view, n, onCheck) {
   for (let f = 0; f < n; f++) {

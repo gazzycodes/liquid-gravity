@@ -19,7 +19,7 @@ The app ID is `com.uruj.liquidgravity` from build 7. Builds 1 to 6 used `com.gaz
 - Fill every glowing cup with its liquid. A cup seals itself when it is full.
 - There is no tap limit. Par taps or fewer earns three stars, up to two over par earns two, and any finish earns one. Made a wrong turn? **Undo** takes back the last tap, and **Restart** (top right) starts the level fresh.
 - **Hint** (the bulb at the bottom) lights up the side to tap next on a proven route. If your taps have left that route, it first steps back to where they left it. Hints are free for now.
-- A level only ends early when drains have swallowed so much liquid that the cups can no longer be filled.
+- A level only ends early when drains have swallowed so much liquid that the cups can no longer be filled. If the board can no longer be won any other way (stone from water and lava sealing the route, say), a calm "No way through" card offers Undo and Restart.
 - **Daily drop**: one shared level a day, the same for everyone. Beat the par and share your tap count. Play it on days in a row to build a streak.
 - **Endless**: solver-checked levels back to back, getting harder as you go. You start with 5 spare taps. Every tap over par spends one, beating par earns one back (up to 9), and a dead end costs 2. The run ends when the spares run out. Your best run is saved.
 - **Weekly challenge**: five harder levels, the same for everyone from Monday to Sunday. Finish all five for 60 drops.
@@ -40,6 +40,8 @@ The liquids follow simple rules:
 Purple drains swallow anything that touches them. Pink salt is a wall until water has soaked it for about a second, then it dissolves. Wood burns away when lava touches it, and fire spreads along the plank. Stone made from water and lava becomes a new wall. Ice is a wall until lava touches it, then it melts into water. A gate is a glowing wall in a cup's colour, and it opens when that cup is full.
 
 ## Worlds
+
+191 levels in seven worlds, every one finished by the solver and every dead-end card tested seven taps deep.
 
 | World | Teaches |
 | --- | --- |

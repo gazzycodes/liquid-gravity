@@ -695,16 +695,23 @@
         for (j = 0; j < adjT[k].length; j++) if (opened[adjT[k][j]]) join(me, nr + adjT[k][j]);
       }
     }
-    var need = new Float64Array(nn * 3), needAny = new Float64Array(nn), roots = [];
-    for (var c2 = 0; c2 < this.cups.length; c2++) {
-      var cup = this.cups[c2]; if (cup.sealed) continue;
-      var votes = {}, best = -1, bestN = 0;
+    var need = new Float64Array(nn * 3), needAny = new Float64Array(nn), roots = [], c2, cup, cupRoot = [];
+    // a cup counts liquid anywhere inside its tiles, so every area that reaches into a cup
+    // (stone can split a cup's inside) feeds it: join them all first
+    for (c2 = 0; c2 < this.cups.length; c2++) {
+      cup = this.cups[c2]; cupRoot.push(-1); if (cup.sealed) continue;
       for (k = 0; k < cup.tiles.length; k++) {
-        var rc = reg[(cup.tiles[k][1] * S + 1) * FW + cup.tiles[k][0] * S + 1];
-        if (rc < 0) continue; rc = find(rc); votes[rc] = (votes[rc] || 0) + 1;
-        if (votes[rc] > bestN) { bestN = votes[rc]; best = rc; }
+        for (var cf = 0; cf < S * S; cf++) {
+          var rc = reg[(cup.tiles[k][1] * S + ((cf / S) | 0)) * FW + cup.tiles[k][0] * S + (cf % S)];
+          if (rc < 0) continue;
+          if (cupRoot[c2] < 0) cupRoot[c2] = rc; else join(cupRoot[c2], rc);
+        }
       }
-      if (best < 0) return true;
+    }
+    for (c2 = 0; c2 < this.cups.length; c2++) {
+      cup = this.cups[c2]; if (cup.sealed) continue;
+      if (cupRoot[c2] < 0) return true;
+      var best = find(cupRoot[c2]);
       if (cup.fluid < 0) needAny[best] += cup.need; else need[best * 3 + cup.fluid] += cup.need;
       roots.push(best);
     }
