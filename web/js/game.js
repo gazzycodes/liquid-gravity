@@ -814,6 +814,8 @@
     var sim = this.sim, fx = this.fx, ev = sim.events, self = this;
     var gxw = Math.sin(this.view.angle), gyw = Math.cos(this.view.angle);
     var FC = LG.FLUID_COLORS, cols = [FC.water.light, FC.oil.light, FC.lava.light];
+    // only buzz the phone for the board being played, not the title screen's moving background
+    var buzz = this.state === 'play' ? haptic : function () { };
     var nSplash = 0;
     for (var i = 0; i < ev.length; i++) {
       var e = ev[i], k;
@@ -832,7 +834,7 @@
         case 'stone':
           for (k = 0; k < 2; k++) fx.spawn({ x: e.x, y: e.y, vx: (Math.random() - 0.5) * 3, vy: (Math.random() - 0.5) * 3, life: 0.5 + Math.random() * 0.4, size: 0.05, color: [1.0, 0.55, 0.15], alpha: 1.2, grav: 18, drag: 1.5, kind: 1 });
           this.audio.sizzle(this.screenPan(e.x, e.y));
-          if (Math.random() < 0.2) haptic(8, 60);
+          if (Math.random() < 0.2) buzz(8, 60);
           break;
         case 'steam':
           fx.spawn({ x: e.x, y: e.y, vx: (Math.random() - 0.5) * 0.8 - gxw * 1.2, vy: (Math.random() - 0.5) * 0.8 - gyw * 1.2, life: 1.0 + Math.random() * 0.8, size: 0.25, grow: 0.5, color: [0.55, 0.6, 0.68], alpha: 0.55, drag: 1.2, kind: 2 });
@@ -844,24 +846,24 @@
           if (e.type === 'flame') this.audio.crackle(this.screenPan(e.x, e.y));
           break;
         case 'ignite':
-          this.audio.crackle(this.screenPan(e.x, e.y)); haptic(18, 90);
+          this.audio.crackle(this.screenPan(e.x, e.y)); buzz(18, 90);
           break;
         case 'burnt':
           for (k = 0; k < 6; k++) fx.spawn({ x: e.x + (Math.random() - 0.5) * 0.8, y: e.y + (Math.random() - 0.5) * 0.8, vx: (Math.random() - 0.5) * 1.2 - gxw, vy: (Math.random() - 0.5) * 1.2 - gyw, life: 1.4, size: 0.3, grow: 0.4, color: [0.25, 0.22, 0.24], alpha: 0.6, drag: 1, kind: 2 });
           for (k = 0; k < 10; k++) fx.spawn({ x: e.x, y: e.y, vx: (Math.random() - 0.5) * 6, vy: (Math.random() - 0.5) * 6, life: 0.7, size: 0.04, color: [1, 0.6, 0.2], alpha: 1.5, grav: 10, drag: 1.5, kind: 1 });
-          this.audio.thud(this.screenPan(e.x, e.y)); haptic(30, 140);
+          this.audio.thud(this.screenPan(e.x, e.y)); buzz(30, 140);
           break;
         case 'melt':
           for (k = 0; k < 10; k++) fx.spawn({ x: e.x + (Math.random() - 0.5) * 0.9, y: e.y + (Math.random() - 0.5) * 0.9, vx: (Math.random() - 0.5) * 3, vy: (Math.random() - 0.5) * 3, life: 0.7 + Math.random() * 0.5, size: 0.06 + Math.random() * 0.06, color: [0.85, 0.97, 1.0], alpha: 1.2, grav: 6, drag: 1.5, kind: 4 });
           fx.spawn({ x: e.x, y: e.y, vx: -gxw, vy: -gyw, life: 1.2, size: 0.4, grow: 0.6, color: [0.75, 0.85, 0.95], alpha: 0.5, drag: 1, kind: 2 });
           if (this.audio.iceMelt) this.audio.iceMelt(this.screenPan(e.x, e.y)); else this.audio.sizzle(this.screenPan(e.x, e.y));
-          haptic(16, 90);
+          buzz(16, 90);
           break;
         case 'dissolve':
           for (k = 0; k < 12; k++) fx.spawn({ x: e.x + (Math.random() - 0.5) * 0.9, y: e.y + (Math.random() - 0.5) * 0.9, vx: (Math.random() - 0.5) * 2, vy: (Math.random() - 0.5) * 2, life: 0.6 + Math.random() * 0.6, size: 0.04 + Math.random() * 0.05, color: [1.0, 0.9, 0.94], alpha: 1.2, grav: 4, drag: 2, kind: 4 });
           fx.spawn({ x: e.x, y: e.y, vx: -gxw * 0.5, vy: -gyw * 0.5, life: 1.0, size: 0.35, grow: 0.5, color: [0.95, 0.85, 0.9], alpha: 0.4, drag: 1, kind: 2 });
           if (this.audio.dissolve) this.audio.dissolve(this.screenPan(e.x, e.y));
-          haptic(12, 70);
+          buzz(12, 70);
           break;
         case 'gatebit':
           var gcol = LG.cupColor((sim.cups[e.cup] || {}).fluid);
@@ -897,7 +899,7 @@
     sim.cups.forEach(function (c, ci) {
       if (c.sealed) return;
       var st = Math.floor(c.progress * 8);
-      if (st > self.cupSteps[ci]) { self.cupSteps[ci] = st; self.audio.fillTick(st, c.fluid, self.screenPan(c.cx, c.cy)); haptic(6, 50); }
+      if (st > self.cupSteps[ci]) { self.cupSteps[ci] = st; self.audio.fillTick(st, c.fluid, self.screenPan(c.cx, c.cy)); buzz(6, 50); }
     });
   };
 
