@@ -45,6 +45,7 @@
     </div>
     <div class="icon-row">
       <button id="btn-skins" class="icon-btn round" aria-label="Shop"><svg class="fill"><use href="#i-drop"/></svg></button>
+      <button id="btn-maker" class="icon-btn round" aria-label="Level maker"><svg viewBox="0 0 24 24"><path d="M4 20l4-1 10.5-10.5-3-3L5 16z"/><path d="M13.5 7.5l3 3"/></svg></button>
       <button id="btn-settings" class="icon-btn round" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></button>
     </div>
   </div>
@@ -67,7 +68,7 @@
   </header>
   <button id="btn-undo" class="icon-btn round undo" aria-label="Undo"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
   <button id="btn-hint" class="icon-btn round hintb" aria-label="Hint"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.2h5c0-.9.4-1.7 1.1-2.2A6 6 0 0 0 12 3z"/></svg></button>
-  <div id="stuck"><span>Stuck? Try a hint or a fresh start.</span><button id="btn-stuck-restart" class="btn primary">Restart</button></div>
+  <div id="stuck"><span id="stuck-text">Stuck? Try a hint or a fresh start.</span><button id="btn-stuck-restart" class="btn primary">Restart</button></div>
 </section>
 
 <section id="overlay-result" class="screen">
@@ -121,6 +122,28 @@
   </div>
 </section>
 
+<section id="overlay-maker" class="screen">
+  <div class="card">
+    <h2>Level maker</h2>
+    <p class="dim">Build a room, prove it can be solved, and send the code to friends.</p>
+    <button id="btn-mk-new" class="btn primary">New level</button>
+    <div class="mk-code-row"><input id="mk-code" type="text" placeholder="Paste a code (LG-...)" autocomplete="off" autocapitalize="off" spellcheck="false"><button id="btn-mk-play" class="btn glass">Play</button></div>
+    <h3 class="mk-h">My levels</h3>
+    <div id="mk-list"></div>
+    <p id="mk-empty" class="dim">Nothing here yet.</p>
+    <button id="btn-mk-close" class="btn glass">Done</button>
+  </div>
+</section>
+
+<section id="screen-maker" class="screen">
+  <header class="bar"><button id="btn-ed-back" class="icon-btn" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2 id="ed-title">My level</h2><button id="btn-ed-test" class="btn glass small">Test</button></header>
+  <div class="ed-wrap"><canvas id="ed-canvas"></canvas></div>
+  <p id="ed-status" class="dim ed-status"></p>
+  <div id="ed-tools"></div>
+  <div class="ed-fluid-row"><span id="ed-fluid-label"></span><div id="ed-fluids" class="seg"></div></div>
+  <div class="row ed-actions"><button id="btn-ed-look" class="btn glass">Look</button><button id="btn-ed-clear" class="btn glass">Clear</button><button id="btn-ed-check" class="btn primary">Check</button></div>
+</section>
+
 <div id="toast"></div>
 <div id="fatal"></div>
 
@@ -128,6 +151,8 @@
 <script src="js/sim.js"></script>
 <script src="js/levels.js"></script>
 <script src="js/endless.js"></script>
+<script src="js/solver.js"></script>
+<script src="js/maker.js"></script>
 <script src="js/fx.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/render.js"></script>
