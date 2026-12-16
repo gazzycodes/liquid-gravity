@@ -16,6 +16,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      HAS_UPLOAD_KEY: ${{ secrets.UPLOAD_KEYSTORE_B64 != '' && 'yes' || 'no' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -35,6 +37,25 @@ jobs:
         run: |
           mkdir -p out
           cp android/app/build/outputs/apk/release/app-release.apk out/LiquidGravity-build${{ github.run_number }}.apk
+      - name: Build Play bundle (private upload key)
+        if: ${{ env.HAS_UPLOAD_KEY == 'yes' }}
+        working-directory: android
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+          UPLOAD_KEYSTORE_B64: ${{ secrets.UPLOAD_KEYSTORE_B64 }}
+          UPLOAD_STORE_PASSWORD: ${{ secrets.UPLOAD_STORE_PASSWORD }}
+          UPLOAD_KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
+          UPLOAD_KEY_ALIAS: ${{ secrets.UPLOAD_KEY_ALIAS }}
+        run: |
+          export UPLOAD_KEYSTORE="$RUNNER_TEMP/upload.jks"
+          echo "$UPLOAD_KEYSTORE_B64" | base64 -d > "$UPLOAD_KEYSTORE"
+          gradle --no-daemon bundlePlay
+          cp app/build/outputs/bundle/play/app-play.aab ../out/LiquidGravity-build${{ github.run_number }}-play.aab
+          {
+            echo "### Play upload key fingerprints (add these in Firebase)"
+            keytool -list -v -keystore "$UPLOAD_KEYSTORE" -storepass "$UPLOAD_STORE_PASSWORD" | grep -E "SHA1:|SHA256:"
+          } >> "$GITHUB_STEP_SUMMARY"
+          rm -f "$UPLOAD_KEYSTORE"
       - uses: actions/upload-artifact@v4
         with:
           name: LiquidGravity-build${{ github.run_number }}
@@ -47,5 +68,7 @@ jobs:
           body: |
             Install on Android: download the APK below, open it, and allow installs from your browser if asked.
             Builds share one signing key, so each one installs over the last.
-          files: out/*.apk
+          files: |
+            out/*.apk
+            out/*.aab
           prerelease: true

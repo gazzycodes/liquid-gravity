@@ -26,6 +26,16 @@ android {
             keyAlias = "sideload"
             keyPassword = "liquidgravity"
         }
+        // Private Play upload key: only in CI, from the repo's Actions secrets
+        val up = System.getenv("UPLOAD_KEYSTORE")
+        if (up != null && file(up).exists()) {
+            create("upload") {
+                storeFile = file(up)
+                storePassword = System.getenv("UPLOAD_STORE_PASSWORD")
+                keyAlias = System.getenv("UPLOAD_KEY_ALIAS") ?: "upload"
+                keyPassword = System.getenv("UPLOAD_KEY_PASSWORD") ?: System.getenv("UPLOAD_STORE_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
@@ -37,6 +47,12 @@ android {
         }
         debug {
             signingConfig = signingConfigs.getByName("sideload")
+        }
+        // Play Store bundle: same as release, signed with the private upload key
+        create("play") {
+            initWith(getByName("release"))
+            matchingFallbacks += listOf("release")
+            signingConfig = signingConfigs.findByName("upload") ?: signingConfigs.getByName("sideload")
         }
     }
 
