@@ -283,9 +283,12 @@
   Game.prototype.updateHud = function () {
     $('hud-title').textContent = this.mode === 'daily' ? this.def.name : (this.levelIndex + 1) + ' · ' + this.def.name;
     $('hud-taps').textContent = this.taps;
-    var par = this.def.par || 0, html = '';
-    for (var p = 0; p < Math.max(par, this.taps); p++) html += '<i class="' + (p < this.taps ? (p < par ? 'used' : 'over') : '') + '"></i>';
+    // three stars that drop away as taps pass par and par + 2; no limit on taps
+    var par = this.def.par || 0, html = '', st = par ? this.starsFor(Math.max(this.taps, 0)) : 3;
+    for (var p = 0; p < 3; p++) html += '<svg class="' + (p < st ? '' : 'off') + '"><use href="#i-star"/></svg>';
     $('hud-pips').innerHTML = html + '<b>PAR ' + (par || '?') + '</b>';
+    // a gentle way out once a run has drifted well past par
+    $('stuck').classList.toggle('show', this.state === 'play' && !!par && this.taps >= par + 4);
     $('hud-taps').classList.toggle('over', par && this.taps > par);
     $('btn-undo').classList.toggle('hide', !this.undoStack || !this.undoStack.length || this.state !== 'play');
     document.documentElement.style.setProperty('--accent', this.renderer.theme.css);
@@ -324,6 +327,7 @@
     $('btn-levels-back').onclick = function () { self.audio.click(); self.startTitle(); };
     $('btn-hud-back').onclick = function () { self.audio.click(); if (self.mode === 'daily') self.startTitle(); else self.showLevels(); };
     $('btn-hud-restart').onclick = function () { self.audio.click(); self.restart(); };
+    $('btn-stuck-restart').onclick = function () { self.audio.click(); self.restart(); };
     $('btn-res-next').onclick = function () { self.audio.click(); self.resultNext(); };
     $('btn-res-replay').onclick = function () { self.audio.click(); self.restart(); };
     $('btn-res-share').onclick = function () { self.audio.click(); if (self.lastWin) self.share(); else self.undo(); };
@@ -533,7 +537,7 @@
   };
 
   Game.prototype.win = function () {
-    this.ended = true; this.state = 'result';
+    this.ended = true; this.state = 'result'; $('stuck').classList.remove('show');
     var stars = this.starsFor(this.taps), self = this, i = this.levelIndex, newBest = false;
     var prevUnlocked = this.save.unlocked;
     if (this.mode === 'level') {
@@ -594,7 +598,7 @@
   };
 
   Game.prototype.lose = function () {
-    this.ended = true; this.state = 'result'; this.lastWin = false;
+    this.ended = true; this.state = 'result'; this.lastWin = false; $('stuck').classList.remove('show');
     this.audio.fail(); haptic(60, 90);
     $('res-title').textContent = 'Not enough left';
     $('res-sub').textContent = 'The cups can no longer be filled.';

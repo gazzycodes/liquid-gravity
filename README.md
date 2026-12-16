@@ -17,7 +17,8 @@ The app ID is `com.uruj.liquidgravity` from build 7. Builds 1 to 6 used `com.gaz
 
 - Tap the **right** half of the screen to turn the world clockwise, the **left** half to turn it anticlockwise.
 - Fill every glowing cup with its liquid. A cup seals itself when it is full.
-- Finish in par taps or fewer for three stars. Made a wrong turn? **Undo** takes back the last tap.
+- There is no tap limit. Par taps or fewer earns three stars, up to two over par earns two, and any finish earns one. Made a wrong turn? **Undo** takes back the last tap, and **Restart** (top right) starts the level fresh.
+- A level only ends early when drains have swallowed so much liquid that the cups can no longer be filled.
 - **Daily drop**: one shared level a day, the same for everyone. Beat the par and share your tap count. Play it on days in a row to build a streak.
 - Stars unlock new liquid colours under the palette button on the title screen.
 

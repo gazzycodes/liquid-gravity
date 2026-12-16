@@ -9,7 +9,7 @@ const steps = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));
 fs.mkdirSync(out, { recursive: true });
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../web/index.html');
 const b = await pw.launch({ executablePath: await chromium.executablePath(), args: [...chromium.args, '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--allow-file-access-from-files'], headless: true });
-const p = await b.newPage({ viewport: { width: 412, height: 915 }, deviceScaleFactor: 1.5 });
+const p = await b.newPage({ viewport: { width: +(process.env.VW || 412), height: +(process.env.VH || 915) }, deviceScaleFactor: 1.5 });
 const logs = [];
 p.on('console', m => logs.push(m.type() + ': ' + m.text()));
 p.on('pageerror', e => logs.push('PAGEERROR: ' + e.message));
