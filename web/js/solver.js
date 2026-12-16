@@ -33,6 +33,13 @@
     return parts.join(',');
   }
 
+  // how far a settled board got: cups full, then how full the rest are (for the maker's reasons)
+  function score(sim, path) {
+    var prog = sim.cups.map(function (c) { return c.sealed ? 1 : Math.min(1, c.progress || 0); }), sc = 0;
+    prog.forEach(function (p) { sc += p >= 1 ? 10 : p; });
+    return { sc: sc, prog: prog, path: path, lost: sim.lost || 0 };
+  }
+
   // a search that can be advanced a little at a time
   function Search(def, maxDepth, maxNodes) {
     var S = Sim();
@@ -40,6 +47,7 @@
     this.nodes = 0; this.depth = 1; this.done = false; this.result = null;
     var sim = new S(def, { seed: 1337 }), view = { angle: 0, target: 0, vel: 0 };
     var r0 = settle(sim, view, 240);
+    this.best = score(sim, '');
     if (r0 === 'win') { this.done = true; this.result = { par: 0, path: '', note: 'solves itself' }; return; }
     this.frontier = [{ sim: sim, view: view, path: '' }];
     this.next = []; this.fi = 0; this.dir = 0;
@@ -56,7 +64,7 @@
     while (!this.done && Date.now() - t0 < ms) {
       if (this.fi >= this.frontier.length) {
         // end of a layer
-        if (!this.next.length || this.depth >= this.maxDepth) { this.done = true; this.result = { par: null, nodes: this.nodes }; break; }
+        if (!this.next.length || this.depth >= this.maxDepth) { this.done = true; this.result = { par: null, nodes: this.nodes, best: this.best }; break; }
         this.frontier = this.next; this.next = []; this.fi = 0; this.dir = 0; this.depth++;
         continue;
       }
@@ -67,12 +75,13 @@
       var p = node.path + (d < 0 ? 'L' : 'R');
       if (this.dir) { this.dir = 0; this.fi++; node.sim = null; } else this.dir = 1;
       if (r === 'win') { this.done = true; this.result = { par: this.depth, path: p, nodes: this.nodes }; break; }
+      var sc = score(s2, p); if (sc.sc > this.best.sc) this.best = sc;
       if (r === 'dead') continue;
       var kk = key(s2, v2);
       if (this.seen[kk]) continue;
       this.seen[kk] = 1;
       this.next.push({ sim: s2, view: v2, path: p });
-      if (this.nodes >= this.maxNodes) { this.done = true; this.result = { par: null, nodes: this.nodes, tooBig: true }; }
+      if (this.nodes >= this.maxNodes) { this.done = true; this.result = { par: null, nodes: this.nodes, tooBig: true, best: this.best }; }
     }
     return this.done;
   };
@@ -117,7 +126,23 @@
     return true;
   }
 
-  var api = { Search: Search, replay: replay, cardSafe: cardSafe, settle: settle };
+  // The maker's preview: the room's first few seconds with gravity down and no taps. Gives how
+  // often liquid passed through each tile and where each drop ended up.
+  function preview(def, frames) {
+    var S = Sim(), sim = new S(def, { seed: 1337 }), W = sim.W, H = sim.H, visit = new Array(W * H), i, f, top = 1;
+    for (i = 0; i < visit.length; i++) visit[i] = 0;
+    for (f = 0; f < (frames || 240); f++) {
+      sim.step(); sim.events.length = 0;
+      if (f % 4) continue;
+      for (i = 0; i < sim.n; i++) { var tx = Math.floor(sim.x[i]), ty = Math.floor(sim.y[i]); if (tx >= 0 && ty >= 0 && tx < W && ty < H) visit[ty * W + tx]++; }
+    }
+    for (i = 0; i < visit.length; i++) top = Math.max(top, visit[i]);
+    var pts = [];
+    for (i = 0; i < sim.n; i += 2) pts.push(Math.round(sim.x[i] * 100) / 100, Math.round(sim.y[i] * 100) / 100, sim.t[i]);
+    return { W: W, H: H, visit: visit.map(function (v) { return Math.round(v / top * 100) / 100; }), pts: pts, sealed: sim.cups.map(function (c) { return c.sealed ? 1 : 0; }) };
+  }
+
+  var api = { Search: Search, replay: replay, cardSafe: cardSafe, settle: settle, preview: preview };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else { root.LG = root.LG || {}; root.LG.Solver = api; }
 })(typeof self !== 'undefined' ? self : typeof window !== 'undefined' ? window : this);

@@ -37,6 +37,9 @@
     s.skin = s.skin || 'classic';
     if (['dark', 'light', 'geek'].indexOf(s.look) < 0) s.look = 'dark';
     s.hints = s.hints || 0;
+    if (s.freeHints === undefined) s.freeHints = 3;
+    // the how-to pages open once for new players; players from earlier builds already know
+    if (s.howto === undefined) s.howto = s.unlocked > 1 || Object.keys(s.stars).length ? 1 : 0; // three hint unlocks on the house for everyone
     s.endless = s.endless || { best: 0, runs: 0 };
     s.drops = s.drops || 0; s.owned = s.owned || {};
     if (s.freeze === undefined) s.freeze = 1;
@@ -68,6 +71,7 @@
     s.best = best; s.stars = stars; s.unlocked = open; s.order = now;
   }
   function saveSave(s) { try { localStorage.setItem(SAVE_KEY, JSON.stringify(s)); } catch (e) { } }
+  Game.prototype.saveNow = function () { saveSave(this.save); };
 
   // ---------- level transforms for the daily level ----------
   function dayIndex(d) {
@@ -157,9 +161,11 @@
     this.bindUI();
     this.maker = new LG.Maker(this);
     this.rec = new LG.Recorder(); this.replay = new LG.Replay(this);
+    this.howto = new LG.HowTo(this); this.introView = new LG.MiniView($('intro-canvas'));
     this.resize();
     root.addEventListener('resize', this.resize.bind(this));
     this.startTitle();
+    if (!this.save.howto) this.howto.open();
     this.last = performance.now();
     this.running = true;
     var self = this;
@@ -219,8 +225,9 @@
       $(s).classList.toggle('show', s === id || (id === 'overlay-result' && s === 'hud'));
     });
     document.body.classList.toggle('playing', id === 'hud');
-    if (id !== 'hud') { $('overlay-intro').classList.remove('show'); this._introNext = null; this.closeHintAsk(); }
+    if (id !== 'hud') { $('overlay-intro').classList.remove('show'); this._introNext = null; if (this.introView) this.introView.stop(); this.closeHintAsk(); }
     if (this.replay && id !== 'overlay-result') this.replay.close();
+    $('overlay-mkhelp').classList.remove('show'); $('overlay-mkex').classList.remove('show');
     $('btn-res-continue').classList.remove('show');
   };
 
@@ -386,15 +393,17 @@
     this.save.seen[el.k] = 1; saveSave(this.save);
     this.state = 'paused';
     $('intro-sw').className = 'intro-sw ' + el.k;
+    var live = this.introView && this.introView.show(el.k);
+    $('intro-sw').style.display = live ? 'none' : ''; $('intro-canvas').style.display = live ? '' : 'none';
     $('intro-name').textContent = el.name;
     $('intro-text').textContent = el.text;
     $('overlay-intro').classList.add('show');
     this.audio.click();
-    this._introNext = function () { $('overlay-intro').classList.remove('show'); self.meet(note, ms); };
+    this._introNext = function () { $('overlay-intro').classList.remove('show'); self.introView.stop(); self.meet(note, ms); };
   };
   Game.prototype.closeIntro = function () {
     if (!$('overlay-intro').classList.contains('show')) return false;
-    var f = this._introNext; this._introNext = null; if (f) f(); else $('overlay-intro').classList.remove('show');
+    var f = this._introNext; this._introNext = null; if (f) f(); else { $('overlay-intro').classList.remove('show'); this.introView.stop(); }
     return true;
   };
 
@@ -511,7 +520,13 @@
     var canHint = !!this.def.path && !(this.mode === 'custom' && this.def.testing);
     $('btn-hint').classList.toggle('hide', this.state !== 'play' || !canHint);
     // the Stuck bar only names what this board offers
-    $('stuck-text').textContent = !canHint ? 'Stuck? Try a fresh start.' : this.mode === 'endless' ? 'Stuck? A hint or a restart costs 1 spare tap.' : 'Stuck? Try a hint or a fresh start.';
+    var open = this.hintKey === this.levelKey(), adm = LG.ads.mode();
+    $('stuck-text').textContent = !canHint ? 'Stuck? Try a fresh start.' : this.mode === 'endless' ? 'Stuck? A hint or a restart costs 1 spare tap.' :
+      open || adm === 'free' ? 'Stuck? The bulb shows which side to tap next.' : this.save.freeHints > 0 ? 'Stuck? Tap the bulb. You have ' + this.save.freeHints + ' free ' + (this.save.freeHints === 1 ? 'hint' : 'hints') + '.' : 'Stuck? Hints for a level cost a short ad or 20 drops.';
+    // what the bulb costs, on the bulb itself
+    var badge = $('hint-badge'), bt = '';
+    if (canHint) bt = this.mode === 'endless' ? '\u22121 tap' : open || adm === 'free' ? '' : this.save.freeHints > 0 ? 'FREE' : 'AD';
+    badge.textContent = bt; badge.classList.toggle('show', !!bt); badge.classList.toggle('free', bt === 'FREE');
     document.documentElement.style.setProperty('--accent', this.accentCss(this.renderer.theme));
   };
 
@@ -555,6 +570,9 @@
     $('btn-hud-restart').onclick = function () { self.audio.click(); self.restart(); };
     $('btn-stuck-restart').onclick = function () { self.audio.click(); self.restart(); };
     $('btn-intro-ok').onclick = function () { self.closeIntro(); };
+    // a tap beside the card closes it too, the same as Got it
+    $('overlay-intro').onclick = function (e) { if (e.target === $('overlay-intro')) self.closeIntro(); };
+    $('set-howto').onclick = function () { self.audio.click(); $('overlay-settings').classList.remove('show'); self.howto.open(); };
     $('btn-res-next').onclick = function () { self.audio.click(); self.resultNext(); };
     $('btn-res-replay').onclick = function () { self.audio.click(); self.restart(); };
     $('btn-res-continue').onclick = function () { self.continueRun(); };
@@ -645,8 +663,16 @@
   };
   Game.prototype.openHintAsk = function () {
     var m = LG.ads.mode(), self = this;
-    if (m === 'free') { this.hintKey = this.levelKey(); this.giveHint(); return; }
-    var ad = $('btn-hint-ad'), dr = $('btn-hint-drops');
+    if (m === 'free') { this.hintKey = this.levelKey(); this.updateHud(); this.giveHint(); return; }
+    var ad = $('btn-hint-ad'), dr = $('btn-hint-drops'), fr = $('btn-hint-free');
+    fr.classList.toggle('hide', !(this.save.freeHints > 0));
+    fr.textContent = 'Use a free hint (' + this.save.freeHints + ' left)';
+    ad.classList.toggle('primary', !(this.save.freeHints > 0)); ad.classList.toggle('glass', this.save.freeHints > 0);
+    fr.onclick = function () {
+      if (!(self.save.freeHints > 0)) return;
+      self.audio.click(); self.save.freeHints--; saveSave(self.save);
+      self.closeHintAsk(); self.hintKey = self.levelKey(); self.updateHud(); self.giveHint();
+    };
     ad.textContent = m === 'ready' ? 'Watch a short ad' : 'No ad ready, take this one free';
     dr.textContent = 'Use ' + HINT_PRICE + ' drops (you have ' + this.save.drops + ')';
     dr.classList.toggle('off', this.save.drops < HINT_PRICE);
@@ -656,13 +682,13 @@
       self.audio.click();
       LG.ads.rewarded('hint', function (r) {
         if (r === 'no') { self.toast('The ad was closed early, so no hint this time', 2400); return; }
-        self.closeHintAsk(); self.hintKey = self.levelKey(); self.giveHint();
+        self.closeHintAsk(); self.hintKey = self.levelKey(); self.updateHud(); self.giveHint();
       });
     };
     dr.onclick = function () {
       if (self.save.drops < HINT_PRICE) { self.audio.thud(0); self.toast('You need ' + (HINT_PRICE - self.save.drops) + ' more drops', 1800); return; }
       self.audio.click(); self.save.drops -= HINT_PRICE; saveSave(self.save);
-      self.closeHintAsk(); self.hintKey = self.levelKey(); self.giveHint();
+      self.closeHintAsk(); self.hintKey = self.levelKey(); self.updateHud(); self.giveHint();
     };
     $('btn-hint-cancel').onclick = function () { self.audio.click(); self.closeHintAsk(); };
   };
@@ -1170,8 +1196,10 @@
   LG.onBack = function () {
     var g = LG.game; if (!g) return false;
     if ($('overlay-settings').classList.contains('show')) { $('overlay-settings').classList.remove('show'); return true; }
+    if (g.howto && g.howto.close()) return true;
     if (g.closeIntro()) return true;
     if (g.closeHintAsk()) return true;
+    if (g.maker.closeHelp() || g.maker.closeExamples()) return true;
     if (g.replay.close()) return true;
     if ($('overlay-skins').classList.contains('show')) { g.armed = null; $('overlay-skins').classList.remove('show'); g.startTitle(); return true; }
     if ($('overlay-weekly').classList.contains('show')) { $('overlay-weekly').classList.remove('show'); g.startTitle(); return true; }
