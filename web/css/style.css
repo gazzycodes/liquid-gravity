@@ -135,7 +135,7 @@ body.playing .tap-hint { opacity: .28; }
 @keyframes flash { 0% { opacity: 1; transform: scale(1.25); } 100% { opacity: .28; transform: scale(1); } }
 
 /* overlays */
-#overlay-result, #overlay-settings, #overlay-skins, #overlay-weekly, #overlay-maker, #overlay-intro, #overlay-replay { align-items: center; justify-content: center; background: rgba(3, 4, 12, .45); transition: opacity .45s; }
+#overlay-result, #overlay-settings, #overlay-skins, #overlay-weekly, #overlay-maker, #overlay-intro, #overlay-replay, #overlay-hintask { align-items: center; justify-content: center; background: rgba(3, 4, 12, .45); transition: opacity .45s; }
 .card { width: min(88vw, 380px); padding: 28px 22px 22px; border-radius: 28px; background: rgba(14, 18, 40, .62); border: 1px solid var(--line); backdrop-filter: blur(22px) saturate(1.3); -webkit-backdrop-filter: blur(22px) saturate(1.3); text-align: center; transform: translateY(30px) scale(.96); transition: transform .5s cubic-bezier(.2, 1.4, .4, 1); box-shadow: 0 30px 80px -20px rgba(0,0,0,.8); position: relative; overflow: hidden; }
 .screen.show .card { transform: none; }
 .card h2 { margin: 6px 0 6px; font-weight: 800; font-size: 30px; letter-spacing: .02em; position: relative; }
@@ -303,6 +303,14 @@ body[data-look=geek] .mk-row, body[data-look=geek] #ed-tools .tool, body[data-lo
 
 /* first time an element shows up */
 #overlay-intro { z-index: 5; }
+#overlay-hintask { z-index: 5; }
+.card.hintask { display: flex; flex-direction: column; gap: 10px; max-width: 340px; }
+.card.hintask .btn { width: 100%; }
+.card.hintask .btn.off { opacity: .45; }
+#btn-res-continue { display: none; width: 100%; margin: 4px 0 2px; }
+#btn-res-continue.show { display: block; }
+#set-privacy { width: 100%; margin-top: 8px; }
+#set-privacy.hide { display: none; }
 .card.intro { display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .card.intro .btn { width: 100%; margin-top: 10px; }
 .intro-new { font-size: 11px; font-weight: 800; letter-spacing: .3em; text-transform: uppercase; color: var(--accent); }
@@ -317,7 +325,7 @@ body[data-look=geek] .mk-row, body[data-look=geek] #ed-tools .tool, body[data-lo
 .intro-sw.salt { background: radial-gradient(circle at 30% 30%, #fff 0 8%, transparent 9%), radial-gradient(circle at 70% 60%, #fff 0 7%, transparent 8%), #f2d8e4; }
 .intro-sw.gate { background: repeating-linear-gradient(90deg, #5ee0ff 0 8px, transparent 8px 18px), #0b1a33; }
 .card.intro p { color: var(--dim); font-size: 15px; line-height: 1.45; }
-body[data-look=light] #overlay-intro { background: rgba(220, 228, 244, .5); }
+body[data-look=light] #overlay-intro, body[data-look=light] #overlay-hintask { background: rgba(220, 228, 244, .5); }
 body[data-look=geek] .intro-sw { border-radius: 4px; }
 
 /* slow-motion replay */

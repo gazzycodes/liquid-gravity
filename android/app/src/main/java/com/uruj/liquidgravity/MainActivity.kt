@@ -19,6 +19,7 @@ import androidx.webkit.WebViewAssetLoader
 
 class MainActivity : Activity() {
     private lateinit var web: WebView
+    private var ads: Ads? = null
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -39,7 +40,7 @@ class MainActivity : Activity() {
             settings.allowContentAccess = false
             overScrollMode = View.OVER_SCROLL_NEVER
             isHapticFeedbackEnabled = false
-            addJavascriptInterface(GameBridge(this@MainActivity), "AndroidBridge")
+            addJavascriptInterface(GameBridge(this@MainActivity) { ads }, "AndroidBridge")
             webChromeClient = object : WebChromeClient() {
                 override fun onConsoleMessage(m: ConsoleMessage): Boolean {
                     Log.i("LiquidGravity", "${m.messageLevel()} ${m.message()} (${m.sourceId()}:${m.lineNumber()})")
@@ -54,6 +55,7 @@ class MainActivity : Activity() {
             }
         }
         setContentView(web)
+        ads = Ads(this, web).also { it.start() }
         hideSystemBars()
         if (savedInstanceState != null) web.restoreState(savedInstanceState)
         else web.loadUrl("https://appassets.androidplatform.net/assets/www/index.html")

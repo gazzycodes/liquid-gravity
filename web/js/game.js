@@ -219,11 +219,13 @@
       $(s).classList.toggle('show', s === id || (id === 'overlay-result' && s === 'hud'));
     });
     document.body.classList.toggle('playing', id === 'hud');
-    if (id !== 'hud') { $('overlay-intro').classList.remove('show'); this._introNext = null; }
+    if (id !== 'hud') { $('overlay-intro').classList.remove('show'); this._introNext = null; this.closeHintAsk(); }
     if (this.replay && id !== 'overlay-result') this.replay.close();
+    $('btn-res-continue').classList.remove('show');
   };
 
   Game.prototype.startTitle = function () {
+    this.hintKey = null;
     this.state = 'title'; this.mode = null;
     this.loadSim(TITLE_LEVEL);
     this.titleT = 0;
@@ -438,6 +440,7 @@
   };
   Game.prototype.runOver = function () {
     var r = this.run, e = this.save.endless; r.over = true;
+    r.afterWin = this.state === 'result' && this.lastWin;
     this.ended = true; this.state = 'result'; this.lastWin = false; $('stuck').classList.remove('show');
     var newBest = r.k > (r.best0 || 0) && r.k > 1; if (r.k > e.best) e.best = r.k; saveSave(this.save);
     this.audio.fail();
@@ -452,6 +455,22 @@
     $('btn-res-next').textContent = 'Home';
     $('overlay-result').classList.add('fail');
     this.show('overlay-result'); $('btn-undo').classList.add('hide');
+    // one ad per run buys three more spare taps
+    $('btn-res-continue').classList.toggle('show', !r.continued && LG.ads.mode() === 'ready');
+  };
+  Game.prototype.continueRun = function () {
+    var r = this.run, self = this;
+    if (!r || !r.over || r.continued) return;
+    this.audio.click();
+    LG.ads.rewarded('continue', function (res) {
+      if (res === 'no') { self.toast('The ad was closed early, so the run stays over', 2400); return; }
+      if (res === 'none') { $('btn-res-continue').classList.remove('show'); self.toast('No ad could play just now', 2000); return; }
+      $('btn-res-continue').classList.remove('show');
+      r.over = false; r.continued = true; r.spare = 3; self.lastWin = false;
+      if (r.afterWin) { self.playEndless(); self.toast('+3 spare taps. Keep going!', 2000); return; }
+      self.mode = 'endless'; self.loadSim(self.def); self.state = 'play';
+      self.show('hud'); self.updateHud(); self.toast('+3 spare taps. Keep going!', 2000);
+    });
   };
 
   Game.prototype.leaveRun = function () {
@@ -538,6 +557,8 @@
     $('btn-intro-ok').onclick = function () { self.closeIntro(); };
     $('btn-res-next').onclick = function () { self.audio.click(); self.resultNext(); };
     $('btn-res-replay').onclick = function () { self.audio.click(); self.restart(); };
+    $('btn-res-continue').onclick = function () { self.continueRun(); };
+    $('set-privacy').onclick = function () { self.audio.click(); LG.ads.privacyOptions(); };
     $('btn-res-share').onclick = function () { self.audio.click(); if (self.lastWin || (self.mode === 'endless' && self.run.over)) self.share(); else self.undo(); };
     $('btn-undo').onclick = function () { self.undo(); };
     $('btn-hint').onclick = function () { self.hint(); };
@@ -562,6 +583,7 @@
   Game.prototype.openSettings = function () {
     var v = ''; try { v = root.AndroidBridge && root.AndroidBridge.version ? root.AndroidBridge.version() : ''; } catch (e) { }
     $('set-version').textContent = 'Liquid Gravity' + (v ? ' ' + v : '') + ' · by URUJ Labs';
+    $('set-privacy').classList.toggle('hide', !LG.ads.privacyRequired());
     this.refreshSettings(); $('overlay-settings').classList.add('show'); };
   Game.prototype.refreshSettings = function () {
     $('set-sound').classList.toggle('on', this.save.sound);
@@ -613,7 +635,43 @@
       if (this.spend(1, 'Hint')) return;
       this.updateHud(); this.giveHint(); return;
     }
-    LG.ads.rewarded('hint', function (granted) { if (granted) self.giveHint(); });
+    // one payment opens hints for the rest of this level: an ad, or drops
+    if (this.hintKey === this.levelKey()) { this.giveHint(); return; }
+    this.openHintAsk();
+  };
+  var HINT_PRICE = 20;
+  Game.prototype.levelKey = function () {
+    var d = this.def || {}; return this.mode + '|' + (d.name || '') + '|' + (d.map ? d.map.join('') : '');
+  };
+  Game.prototype.openHintAsk = function () {
+    var m = LG.ads.mode(), self = this;
+    if (m === 'free') { this.hintKey = this.levelKey(); this.giveHint(); return; }
+    var ad = $('btn-hint-ad'), dr = $('btn-hint-drops');
+    ad.textContent = m === 'ready' ? 'Watch a short ad' : 'No ad ready, take this one free';
+    dr.textContent = 'Use ' + HINT_PRICE + ' drops (you have ' + this.save.drops + ')';
+    dr.classList.toggle('off', this.save.drops < HINT_PRICE);
+    this.state = 'paused';
+    $('overlay-hintask').classList.add('show');
+    ad.onclick = function () {
+      self.audio.click();
+      LG.ads.rewarded('hint', function (r) {
+        if (r === 'no') { self.toast('The ad was closed early, so no hint this time', 2400); return; }
+        self.closeHintAsk(); self.hintKey = self.levelKey(); self.giveHint();
+      });
+    };
+    dr.onclick = function () {
+      if (self.save.drops < HINT_PRICE) { self.audio.thud(0); self.toast('You need ' + (HINT_PRICE - self.save.drops) + ' more drops', 1800); return; }
+      self.audio.click(); self.save.drops -= HINT_PRICE; saveSave(self.save);
+      self.closeHintAsk(); self.hintKey = self.levelKey(); self.giveHint();
+    };
+    $('btn-hint-cancel').onclick = function () { self.audio.click(); self.closeHintAsk(); };
+  };
+  Game.prototype.closeHintAsk = function () {
+    var el = $('overlay-hintask');
+    if (!el || !el.classList.contains('show')) return false;
+    el.classList.remove('show');
+    if (this.state === 'paused') this.state = 'play';
+    return true;
   };
   Game.prototype.giveHint = function () {
     if (this.state !== 'play' || this.ended) return;
@@ -849,6 +907,7 @@
   };
 
   Game.prototype.win = function () {
+    this.hintKey = null;
     this.ended = true; this.state = 'result'; $('stuck').classList.remove('show');
     var stars = this.starsFor(this.taps), self = this, i = this.levelIndex, newBest = false;
     var prevUnlocked = this.save.unlocked;
@@ -1112,6 +1171,7 @@
     var g = LG.game; if (!g) return false;
     if ($('overlay-settings').classList.contains('show')) { $('overlay-settings').classList.remove('show'); return true; }
     if (g.closeIntro()) return true;
+    if (g.closeHintAsk()) return true;
     if (g.replay.close()) return true;
     if ($('overlay-skins').classList.contains('show')) { g.armed = null; $('overlay-skins').classList.remove('show'); g.startTitle(); return true; }
     if ($('overlay-weekly').classList.contains('show')) { $('overlay-weekly').classList.remove('show'); g.startTitle(); return true; }

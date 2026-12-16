@@ -78,6 +78,7 @@
     <h2 id="res-title">Poured!</h2>
     <p id="res-sub"></p>
     <div id="res-badge" class="badge">New best</div>
+    <button id="btn-res-continue" class="btn primary continue">+3 spare taps for a short ad</button>
     <button id="btn-res-replayclip" class="replay-link"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5z"/></svg>Watch it in slow motion</button>
     <div id="res-drops" class="drops-gain"></div>
     <div class="res-progress"><div class="res-progress-label" id="res-prog-label"></div><div class="track"><div id="res-prog-fill"></div></div></div>
@@ -118,6 +119,7 @@
     <div class="look-row"><span>Look</span>
       <div id="set-look" class="seg"><button data-look="dark">Dark</button><button data-look="light">Light</button><button data-look="geek">Geek</button></div>
     </div>
+    <button id="set-privacy" class="btn glass hide">Privacy choices for ads</button>
     <p class="dim small-note" id="set-version"></p>
     <button id="btn-settings-close" class="btn primary">Done</button>
   </div>
@@ -138,6 +140,16 @@
     <h2 id="intro-name"></h2>
     <p id="intro-text"></p>
     <button id="btn-intro-ok" class="btn primary">Got it</button>
+  </div>
+</section>
+
+<section id="overlay-hintask" class="screen">
+  <div class="card hintask">
+    <h2>Hints for this level</h2>
+    <p class="dim">See the best route, one tap at a time, until you finish or leave this level.</p>
+    <button id="btn-hint-ad" class="btn primary">Watch a short ad</button>
+    <button id="btn-hint-drops" class="btn glass">Use 20 drops</button>
+    <button id="btn-hint-cancel" class="btn glass">Not now</button>
   </div>
 </section>
 

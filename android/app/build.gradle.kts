@@ -15,7 +15,12 @@ android {
         targetSdk = 35
         versionCode = buildNumber
         versionName = "0.1.$buildNumber"
+        // Google's own test ads everywhere except the Play build
+        manifestPlaceholders["admobAppId"] = "ca-app-pub-3940256099942544~3347511713"
+        buildConfigField("String", "REWARDED_ID", "\"ca-app-pub-3940256099942544/5224354917\"")
     }
+
+    buildFeatures { buildConfig = true }
 
     signingConfigs {
         // Sideload key, kept in the repo so every build installs over the last one.
@@ -54,6 +59,9 @@ android {
             initWith(getByName("release"))
             matchingFallbacks += listOf("release")
             signingConfig = signingConfigs.findByName("upload") ?: signingConfigs.getByName("sideload")
+            // real AdMob ids: only in the Play bundle
+            manifestPlaceholders["admobAppId"] = "ca-app-pub-2210063145778685~1261591567"
+            buildConfigField("String", "REWARDED_ID", "\"ca-app-pub-2210063145778685/4518310290\"")
         }
     }
 
@@ -75,4 +83,6 @@ tasks.named("preBuild") { dependsOn(copyWeb) }
 dependencies {
     implementation("androidx.webkit:webkit:1.12.1")
     implementation("androidx.core:core-ktx:1.15.0")
+    implementation("com.google.android.gms:play-services-ads:24.4.0")
+    implementation("com.google.android.ump:user-messaging-platform:3.2.0")
 }

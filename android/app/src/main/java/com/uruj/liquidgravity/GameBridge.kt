@@ -14,7 +14,7 @@ import androidx.core.content.FileProvider
 import java.io.File
 
 /** Small bridge the game calls for haptics and sharing. */
-class GameBridge(private val activity: Activity) {
+class GameBridge(private val activity: Activity, private val ads: () -> Ads?) {
     private val vibrator: Vibrator? by lazy {
         if (Build.VERSION.SDK_INT >= 31) {
             (activity.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
@@ -92,4 +92,20 @@ class GameBridge(private val activity: Activity) {
     fun version(): String = try {
         activity.packageManager.getPackageInfo(activity.packageName, 0).versionName ?: ""
     } catch (e: Exception) { "" }
+
+    // ---- rewarded ads (see Ads.kt) ----
+    @JavascriptInterface
+    fun adsAllowed(): Boolean = ads()?.allowed() == true
+
+    @JavascriptInterface
+    fun adReady(): Boolean = ads()?.ready() == true
+
+    @JavascriptInterface
+    fun showRewarded(id: Int) { ads()?.show(id) }
+
+    @JavascriptInterface
+    fun privacyOptionsRequired(): Boolean = ads()?.privacyOptionsRequired() == true
+
+    @JavascriptInterface
+    fun showPrivacyOptions() { ads()?.showPrivacyOptions() }
 }
