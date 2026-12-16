@@ -161,7 +161,7 @@
     this.sim = new Sim(def, { seed: 1337 });
     this.fx.clear();
     this.view.angle = this.view.target = 0; this.view.vel = 0; this.view.pulse = 0;
-    this.taps = 0; this.ended = false; this.failT = 0; this.winT = 0; this.acc = 0;
+    this.taps = 0; this.ended = false; this.failT = 0; this.winT = 0; this.acc = 0; this.stranded = false; this.strandAcc = 0; this.stillT = 0;
     this.undoStack = []; this.moves = '';
     this.cupSteps = this.sim.cups.map(function () { return 0; });
     this.renderer.theme = LG.THEMES[def.chapter || 0];
@@ -190,7 +190,8 @@
     var next = Math.min(this.save.unlocked, LG.LEVELS.length) - 1;
     $('play-sub').textContent = 'Level ' + (next + 1) + ' · ' + LG.THEMES[LG.LEVELS[next].chapter].name;
     var worldsOpen = LG.THEMES.filter(function (th, ci) { var f = LG.LEVELS.findIndex(function (l) { return l.chapter === ci; }); return f >= 0 && f < this.save.unlocked; }, this).length;
-    $('worlds-sub').textContent = worldsOpen + ' of ' + LG.THEMES.length + ' worlds open';
+    var worldsAll = LG.THEMES.filter(function (th, ci) { return LG.LEVELS.some(function (l) { return l.chapter === ci; }); }).length;
+    $('worlds-sub').textContent = worldsOpen + ' of ' + worldsAll + ' worlds open';
   };
 
   Game.prototype.totalStars = function () { var t = 0; for (var k in this.save.stars) t += this.save.stars[k]; return t; };
@@ -292,7 +293,7 @@
     for (var p = 0; p < 3; p++) html += '<svg class="' + (p < st ? '' : 'off') + '"><use href="#i-star"/></svg>';
     $('hud-pips').innerHTML = html + '<b>PAR ' + (par || '?') + '</b>';
     // a gentle way out once a run has drifted well past par
-    $('stuck').classList.toggle('show', this.state === 'play' && !!par && this.taps >= par + 4);
+    this._nudge = this.nudgeOn(); $('stuck').classList.toggle('show', this._nudge);
     $('hud-taps').classList.toggle('over', par && this.taps > par);
     $('btn-undo').classList.toggle('hide', !this.undoStack || !this.undoStack.length || this.state !== 'play');
     $('btn-hint').classList.toggle('hide', this.state !== 'play' || !this.def.path);
@@ -386,7 +387,7 @@
     var u = this.undoStack.pop();
     this.sim = u.sim; this.taps = u.taps; this.cupSteps = u.steps; this.moves = u.moves || '';
     this.view.target = u.target; this.view.vel = (u.angle - this.view.angle) * 2; this.view.pulse = 1;
-    this.ended = false; this.failT = 0; this.winT = 0; this.state = 'play';
+    this.ended = false; this.failT = 0; this.winT = 0; this.state = 'play'; this.stranded = false; this.strandAcc = 0; this.stillT = 0;
     this.fx.clear(); this.show('hud'); this.updateHud();
     if (quiet) return;
     this.clearGuide();
@@ -556,6 +557,12 @@
           if (this.audio.iceMelt) this.audio.iceMelt(this.screenPan(e.x, e.y)); else this.audio.sizzle(this.screenPan(e.x, e.y));
           haptic(16, 90);
           break;
+        case 'dissolve':
+          for (k = 0; k < 12; k++) fx.spawn({ x: e.x + (Math.random() - 0.5) * 0.9, y: e.y + (Math.random() - 0.5) * 0.9, vx: (Math.random() - 0.5) * 2, vy: (Math.random() - 0.5) * 2, life: 0.6 + Math.random() * 0.6, size: 0.04 + Math.random() * 0.05, color: [1.0, 0.9, 0.94], alpha: 1.2, grav: 4, drag: 2, kind: 4 });
+          fx.spawn({ x: e.x, y: e.y, vx: -gxw * 0.5, vy: -gyw * 0.5, life: 1.0, size: 0.35, grow: 0.5, color: [0.95, 0.85, 0.9], alpha: 0.4, drag: 1, kind: 2 });
+          if (this.audio.dissolve) this.audio.dissolve(this.screenPan(e.x, e.y));
+          haptic(12, 70);
+          break;
         case 'gatebit':
           var gcol = LG.cupColor((sim.cups[e.cup] || {}).fluid);
           for (k = 0; k < 6; k++) fx.spawn({ x: e.x + (Math.random() - 0.5) * 0.8, y: e.y + (Math.random() - 0.5) * 0.8, vx: (Math.random() - 0.5) * 4, vy: (Math.random() - 0.5) * 4, life: 0.8, size: 0.08 + Math.random() * 0.08, color: gcol, alpha: 1.4, drag: 2, kind: 4 });
@@ -602,8 +609,22 @@
       if (this.winT > 0.7) this.win();
       return;
     }
-    if (sim.impossible()) { this.failT += dt; if (this.failT > 1.4) this.lose(); }
+    if (sim.impossible()) { this.failT += dt; if (this.failT > 1.4) this.lose('drain'); return; }
+    // walls (often stone from lava and water) have cut a cup off from its liquid
+    this.strandAcc = (this.strandAcc || 0) + dt;
+    if (this.strandAcc > 0.25) { this.strandAcc = 0; this.stranded = sim.stranded(); }
+    if (this.stranded) { this.failT += dt; if (this.failT > 1.6) this.lose('blocked'); }
     else this.failT = 0;
+    // a still board after par taps with cups still open: offer the hint and restart bar
+    var still = Math.abs(this.view.target - this.view.angle) < 0.02 && sim.kineticEnergy() < 4e-5;
+    this.stillT = still ? (this.stillT || 0) + dt : 0;
+    var nudge = this.nudgeOn();
+    if (nudge !== !!this._nudge) { this._nudge = nudge; $('stuck').classList.toggle('show', nudge); }
+  };
+
+  Game.prototype.nudgeOn = function () {
+    var par = this.def && this.def.par;
+    return this.state === 'play' && !!par && (this.taps >= par + 4 || (this.taps >= par && (this.stillT || 0) > 6));
   };
 
   Game.prototype.starsFor = function (taps) {
@@ -672,11 +693,17 @@
     this.lastStars = stars; this.lastWin = true;
   };
 
-  Game.prototype.lose = function () {
+  Game.prototype.lose = function (why) {
     this.ended = true; this.state = 'result'; this.lastWin = false; $('stuck').classList.remove('show');
+    this.clearGuide();
     this.audio.fail(); haptic(60, 90);
-    $('res-title').textContent = 'Not enough left';
-    $('res-sub').textContent = 'The cups can no longer be filled.';
+    if (why === 'blocked') {
+      $('res-title').textContent = 'No way through';
+      $('res-sub').textContent = 'Walls now cut a cup off from the liquid it needs. Undo a tap or try again.';
+    } else {
+      $('res-title').textContent = 'Not enough left';
+      $('res-sub').textContent = 'The drains took too much. The cups can no longer be filled.';
+    }
     $('res-badge').className = 'badge';
     $('btn-res-replay').textContent = 'Retry';
     $('btn-res-share').textContent = 'Undo';

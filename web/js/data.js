@@ -35,7 +35,9 @@
     { name: 'Amber', sub: 'Oil floats', bgA: hex('#1d0f2b'), bgB: hex('#05030a'), accent: hex('#ffb347'), wall: hex('#2c2140'), rim: hex('#ffd99a'), css: '#ffb347', chord: [130.81, 196.0, 246.94, 329.63] },
     { name: 'Ember', sub: 'Lava and wood', bgA: hex('#2a0b0b'), bgB: hex('#070203'), accent: hex('#ff5a2a'), wall: hex('#2e1f22'), rim: hex('#ffb08a'), css: '#ff6a3a', chord: [110.0, 164.81, 220.0, 261.63] },
     { name: 'Frost', sub: 'Lava melts ice', bgA: hex('#0a1a2e'), bgB: hex('#02060c'), accent: hex('#9fe8ff'), wall: hex('#1c2c40'), rim: hex('#dff7ff'), css: '#9fe8ff', chord: [98.0, 146.83, 196.0, 246.94] },
-    { name: 'Obsidian', sub: 'Gates', bgA: hex('#160a2e'), bgB: hex('#03020a'), accent: hex('#c66bff'), wall: hex('#241c3a'), rim: hex('#e2b8ff'), css: '#c66bff', chord: [87.31, 130.81, 174.61, 207.65] }
+    { name: 'Obsidian', sub: 'Gates', bgA: hex('#160a2e'), bgB: hex('#03020a'), accent: hex('#c66bff'), wall: hex('#241c3a'), rim: hex('#e2b8ff'), css: '#c66bff', chord: [87.31, 130.81, 174.61, 207.65] },
+    { name: 'Salt', sub: 'Water wears salt away', bgA: hex('#26101f'), bgB: hex('#070308'), accent: hex('#ff8fc8'), wall: hex('#33202e'), rim: hex('#ffd3e8'), css: '#ff8fc8', chord: [123.47, 185.0, 246.94, 311.13] },
+    { name: 'Crucible', sub: 'Everything at once', bgA: hex('#16180a'), bgB: hex('#040402'), accent: hex('#d8f24a'), wall: hex('#262818'), rim: hex('#f2ffb4'), css: '#d8f24a', chord: [82.41, 123.47, 164.81, 196.0] }
   ];
 
   // Water colours unlocked with stars (later: also sold as cosmetics)

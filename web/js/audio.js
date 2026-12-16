@@ -534,6 +534,15 @@
     this._fm(out, k.note(0, k.base * 4), t, 0.004, 0.9, 0.03, 2.76, 0.5);
   };
 
+  // salt crumbling into water: a soft fizz with a few grainy ticks
+  A.dissolve = function (pan) {
+    if (!this.ok() || !this._limit('salt', 0.09)) return;
+    var t = this.ctx.currentTime + 0.004, p = P(pan), out = this._out(p, 1);
+    this._noise(out, t, 0.02, 0.5, 0.03, 'bandpass', 2400, 1200, 1.2, rnd(0.9, 1.1));
+    for (var i = 0; i < 5; i++) this._noise(this._out(p + rnd(-0.3, 0.3), 1), t + rnd(0, 0.3), 0.002, 0.03, 0.02, 'highpass', 5000, 7000, 0.8);
+    this._tone(out, 'triangle', rnd(700, 900), t, 0.005, 0.25, 0.018, rnd(420, 520), 0.15);
+  };
+
   // ---------------------------------------------------------------- continuous pour / slosh
   // flow(amount 0..1, pan, [fluid]): call every frame. Cheap when nothing changes.
   A.flow = function (amount, pan, fluid) {

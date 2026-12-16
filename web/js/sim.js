@@ -10,7 +10,7 @@
   var FL = { WATER: 0, OIL: 1, LAVA: 2 };
   var FLUID_NAMES = ['water', 'oil', 'lava'];
   // Fine grid materials
-  var M = { EMPTY: 0, WALL: 1, WOOD: 2, GLASS: 3, STONE: 4, DRAIN: 5, ICE: 7, FILLED: 8, GATE: 12 }; // FILLED + fluid id, GATE + cup index
+  var M = { EMPTY: 0, WALL: 1, WOOD: 2, GLASS: 3, STONE: 4, DRAIN: 5, SALT: 6, ICE: 7, FILLED: 8, GATE: 12 }; // FILLED + fluid id, GATE + cup index
   var S = 4; // fine cells per tile
 
   var FP = [
@@ -78,7 +78,7 @@
   // ---------- Level parsing ----------
   // Map chars: '#' wall, '.' empty, 'w' wood, 'g' glass, 'D' drain,
   // 'W' water, 'O' oil, 'L' lava (sources, empty space with fluid),
-  // '1'..'4' cup interior for cup index, 'S' stone, 'I' ice (lava melts it into water),
+  // '1'..'4' cup interior for cup index, 'S' stone, 'I' ice (lava melts it into water), 'X' salt (water dissolves it),
   // 'A'..'D' gate that opens when cup 1..4 is filled.
   function parseLevel(def) {
     var rows = def.map;
@@ -145,7 +145,7 @@
       var c = this.tiles[ty * this.W + tx];
       var m = M.EMPTY;
       if (c === '#') m = M.WALL; else if (c === 'w') m = M.WOOD; else if (c === 'g') m = M.GLASS;
-      else if (c === 'S') m = M.STONE; else if (c === 'D') m = M.DRAIN; else if (c === 'I') m = M.ICE;
+      else if (c === 'S') m = M.STONE; else if (c === 'D') m = M.DRAIN; else if (c === 'I') m = M.ICE; else if (c === 'X') m = M.SALT;
       else if (c >= 'A' && c <= 'D') m = M.GATE + (c.charCodeAt(0) - 65);
       if (c >= '1' && c <= '4') {
         var ci = c.charCodeAt(0) - 49;
@@ -440,11 +440,11 @@
           // impact event for sound/fx
           var impact = -( (VX[i]) * nx + (VY[i]) * ny);
           if (impact > 0.045 && this.rand() < 0.08) this.events.push({ type: 'splash', x: X[i], y: Y[i], nx: nx, ny: ny, v: impact, fluid: T[i] });
-          // lava heats wood
-          if (T[i] === FL.LAVA) {
+          // lava heats wood and ice; water wears salt away
+          if (T[i] === FL.LAVA || T[i] === FL.WATER) {
             var mx = X[i] - nx * (Math.max(d, 0) + rad + 0.12), my = Y[i] - ny * (Math.max(d, 0) + rad + 0.12);
             var hm = this.matAt(mx, my);
-            if (hm === M.WOOD || hm === M.ICE) {
+            if (T[i] === FL.LAVA ? (hm === M.WOOD || hm === M.ICE) : hm === M.SALT) {
               var tx = Math.floor(mx), ty = Math.floor(my);
               this.heat[ty * this.W + tx] += 1;
             }
@@ -507,6 +507,10 @@
         this.setFine(ix, iy, M.EMPTY); this.sdfDirty = true; this.tiles[i] = '.'; this.heat[i] = 0;
         this.fillTile(ix, iy, FL.WATER);
         this.events.push({ type: 'melt', x: ix + 0.5, y: iy + 0.5 });
+      } else if (this.heat[i] > 45 && this.tiles[i] === 'X') {
+        var sx = i % W, sy = (i / W) | 0;
+        this.setFine(sx, sy, M.EMPTY); this.sdfDirty = true; this.tiles[i] = '.'; this.heat[i] = 0;
+        this.events.push({ type: 'dissolve', x: sx + 0.5, y: sy + 0.5 });
       } else if (this.heat[i] > 40 && this.tiles[i] === 'w') {
         this.burning[i] = 55; this.heat[i] = 0;
         this.events.push({ type: 'ignite', x: (i % W) + 0.5, y: ((i / W) | 0) + 0.5 });
@@ -581,8 +585,10 @@
   // true when the remaining liquid can no longer fill the open cups
   Sim.prototype.impossible = function () {
     var counts = this.countTypes();
-    var ice = 0; for (var q = 0; q < this.W * this.H; q++) if (this.tiles[q] === 'I') ice++;
-    counts[0] += Math.round(ice * this.ppt);
+    // ice only turns into water while there is lava left to melt it
+    var ice = 0, hot = false;
+    for (var q = 0; q < this.W * this.H; q++) if (this.tiles[q] === 'I') { ice++; if (this.heat[q] > 30) hot = true; }
+    if (counts[2] > 0 || hot) counts[0] += Math.round(ice * this.ppt);
     var total = counts[0] + counts[1] + counts[2];
     var needT = [0, 0, 0], needAny = 0;
     for (var c = 0; c < this.cups.length; c++) {
@@ -591,6 +597,114 @@
     }
     for (var t = 0; t < 3; t++) if (counts[t] < needT[t]) return true;
     return total < needT[0] + needT[1] + needT[2] + needAny;
+  };
+
+  // true when some open cup can never get enough of its liquid. Open space is split into areas
+  // by walls, glass, stone and sealed cups. Wood, ice and salt start closed and open up when an
+  // area touching them holds what can break them (lava for wood and ice, water for salt), or when
+  // they are already burning, melting or next to burning wood; opened ice adds its water. Gates and
+  // drains count as open. Liquid is assumed able to reach anything in its area, so a "true" here
+  // means no run of taps can finish the level from this point.
+  Sim.prototype.stranded = function () {
+    var FW = this.FW, FH = this.FH, N = FW * FH, mat = this.mat, W = this.W, H = this.H;
+    var reg = this._reg && this._reg.length === N ? this._reg : (this._reg = new Int32Array(N));
+    var stack = this._regStack && this._regStack.length === N ? this._regStack : (this._regStack = new Int32Array(N));
+    reg.fill(-1);
+    function open(m) { return !(m === M.WALL || m === M.GLASS || m === M.STONE || m === M.WOOD || m === M.ICE || m === M.SALT || (m >= M.FILLED && m < M.GATE)); }
+    var nr = 0, i0, k;
+    for (i0 = 0; i0 < N; i0++) {
+      if (reg[i0] >= 0 || !open(mat[i0])) continue;
+      var sp = 0; stack[sp++] = i0; reg[i0] = nr;
+      while (sp) {
+        var c = stack[--sp], cx = c % FW, cy = (c / FW) | 0;
+        if (cx > 0 && reg[c - 1] < 0 && open(mat[c - 1])) { reg[c - 1] = nr; stack[sp++] = c - 1; }
+        if (cx < FW - 1 && reg[c + 1] < 0 && open(mat[c + 1])) { reg[c + 1] = nr; stack[sp++] = c + 1; }
+        if (cy > 0 && reg[c - FW] < 0 && open(mat[c - FW])) { reg[c - FW] = nr; stack[sp++] = c - FW; }
+        if (cy < FH - 1 && reg[c + FW] < 0 && open(mat[c + FW])) { reg[c + FW] = nr; stack[sp++] = c + FW; }
+      }
+      nr++;
+    }
+    // breakable tiles still standing
+    var rt = [], rk = [];
+    for (var t = 0; t < W * H; t++) {
+      var ch = this.tiles[t];
+      if (ch === 'w' || ch === 'I' || ch === 'X') { var tm = mat[(((t / W) | 0) * S + 1) * FW + (t % W) * S + 1]; if (tm === M.WOOD || tm === M.ICE || tm === M.SALT) { rt.push(t); rk.push(ch); } }
+    }
+    var nn = nr + rt.length;
+    var par = new Int32Array(nn), have = new Float64Array(nn * 3);
+    for (k = 0; k < nn; k++) par[k] = k;
+    function find(x) { while (par[x] !== x) { par[x] = par[par[x]]; x = par[x]; } return x; }
+    function join(a, b) {
+      a = find(a); b = find(b); if (a === b) return;
+      par[b] = a; have[a * 3] += have[b * 3]; have[a * 3 + 1] += have[b * 3 + 1]; have[a * 3 + 2] += have[b * 3 + 2];
+    }
+    // liquid, by the open area it sits in (a particle pushed into a wall counts for a neighbour)
+    for (var p = 0; p < this.n; p++) {
+      var fx = Math.floor(this.x[p] * S), fy = Math.floor(this.y[p] * S), r = -1;
+      for (var d = 0; d < 9 && r < 0; d++) {
+        var ax = fx + (d % 3) - 1, ay = fy + ((d / 3) | 0) - 1;
+        if (d === 0) { ax = fx; ay = fy; } else if (d === 4) { ax = fx - 1; ay = fy - 1; }
+        if (ax >= 0 && ay >= 0 && ax < FW && ay < FH) r = reg[ay * FW + ax];
+      }
+      if (r >= 0) have[r * 3 + this.t[p]]++;
+    }
+    // what touches each breakable tile: areas along its edges, and breakable tiles next to it
+    var tileNode = {};
+    for (k = 0; k < rt.length; k++) tileNode[rt[k]] = nr + k;
+    var adjR = [], adjT = [];
+    for (k = 0; k < rt.length; k++) {
+      var tx = rt[k] % W, ty = (rt[k] / W) | 0, seen = {}, list = [];
+      for (var e = 0; e < S; e++) {
+        var cells = [[tx * S + e, ty * S - 1], [tx * S + e, ty * S + S], [tx * S - 1, ty * S + e], [tx * S + S, ty * S + e]];
+        for (var q = 0; q < 4; q++) {
+          var qx = cells[q][0], qy = cells[q][1];
+          if (qx < 0 || qy < 0 || qx >= FW || qy >= FH) continue;
+          var rr = reg[qy * FW + qx]; if (rr >= 0 && !seen[rr]) { seen[rr] = 1; list.push(rr); }
+        }
+      }
+      adjR.push(list);
+      var nb = [], dd = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+      for (q = 0; q < 4; q++) { var bx = tx + dd[q][0], by = ty + dd[q][1]; if (bx < 0 || by < 0 || bx >= W || by >= H) continue; var tn = tileNode[by * W + bx]; if (tn !== undefined) nb.push(tn - nr); }
+      adjT.push(nb);
+    }
+    var opened = new Uint8Array(rt.length), changed = true;
+    while (changed) {
+      changed = false;
+      for (k = 0; k < rt.length; k++) {
+        if (opened[k]) continue;
+        var kind = rk[k], ti = rt[k], go = false, lava = 0, water = 0, j;
+        for (j = 0; j < adjR[k].length; j++) { var root = find(adjR[k][j]); lava += have[root * 3 + 2]; water += have[root * 3]; }
+        for (j = 0; j < adjT[k].length; j++) if (opened[adjT[k][j]]) { var r2 = find(nr + adjT[k][j]); lava += have[r2 * 3 + 2]; water += have[r2 * 3]; if (kind === 'w' && rk[adjT[k][j]] === 'w') go = true; }
+        if (kind === 'w') go = go || lava > 0 || this.burning[ti] > 0;
+        else if (kind === 'I') go = lava > 0 || this.heat[ti] > 30;
+        else go = water > 0 || this.heat[ti] > 45;
+        if (!go) continue;
+        opened[k] = 1; changed = true;
+        var me = nr + k;
+        if (kind === 'I') have[find(me) * 3] += this.ppt;
+        for (j = 0; j < adjR[k].length; j++) join(me, adjR[k][j]);
+        for (j = 0; j < adjT[k].length; j++) if (opened[adjT[k][j]]) join(me, nr + adjT[k][j]);
+      }
+    }
+    var need = new Float64Array(nn * 3), needAny = new Float64Array(nn), roots = [];
+    for (var c2 = 0; c2 < this.cups.length; c2++) {
+      var cup = this.cups[c2]; if (cup.sealed) continue;
+      var votes = {}, best = -1, bestN = 0;
+      for (k = 0; k < cup.tiles.length; k++) {
+        var rc = reg[(cup.tiles[k][1] * S + 1) * FW + cup.tiles[k][0] * S + 1];
+        if (rc < 0) continue; rc = find(rc); votes[rc] = (votes[rc] || 0) + 1;
+        if (votes[rc] > bestN) { bestN = votes[rc]; best = rc; }
+      }
+      if (best < 0) return true;
+      if (cup.fluid < 0) needAny[best] += cup.need; else need[best * 3 + cup.fluid] += cup.need;
+      roots.push(best);
+    }
+    for (k = 0; k < roots.length; k++) {
+      var q2 = roots[k], tot = 0, ntot = needAny[q2];
+      for (var f = 0; f < 3; f++) { if (have[q2 * 3 + f] < need[q2 * 3 + f]) return true; tot += have[q2 * 3 + f]; ntot += need[q2 * 3 + f]; }
+      if (tot < ntot) return true;
+    }
+    return false;
   };
 
   // deep copy for the level solver

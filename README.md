@@ -22,6 +22,7 @@ The app ID is `com.uruj.liquidgravity` from build 7. Builds 1 to 6 used `com.gaz
 - A level only ends early when drains have swallowed so much liquid that the cups can no longer be filled.
 - **Daily drop**: one shared level a day, the same for everyone. Beat the par and share your tap count. Play it on days in a row to build a streak.
 - Stars unlock new liquid colours under the palette button on the title screen.
+- **No way through**: if lava and water make stone that walls a cup off from the liquid it needs (or the lava that could melt the ice or burn the wood is gone), the level ends with a calm card offering Retry and Undo. If the board sits still after par taps with cups still open, the hint and restart bar shows.
 - **Looks**: pick Dark, Light or Geek (a green terminal wireframe) in Settings. The choice is saved.
 
 The liquids follow simple rules:
@@ -68,7 +69,9 @@ Most levels come from a generator. It builds random mazes from parts, screens th
 
 ```
 node tools/gen.js 3 600 7 >> frost.jsonl       # 10 minutes of Frost levels, seed 7
-node tools/build_levels.js tide.jsonl frost.jsonl   # rebuild web/js/levels.js, 12 per world
+PER=28 node tools/build_levels.js tide.jsonl frost.jsonl   # add new levels; every existing level is kept
+node tools/check_tree.js 0 59 7        # every tap sequence to depth 7: the dead-end card must never show on a winnable board
+node tools/check_stranded.js 0 59 4    # each solution at four tap speeds, plus random runs
 node tools/solve.js all 5     # par for every level
 node tools/peek.js 6 LRRL     # text picture of level 7 after the taps L R R L
 ```

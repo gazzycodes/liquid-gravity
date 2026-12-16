@@ -11,7 +11,7 @@ function parse(def) {
   const cups = [];
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const c = def.map[y][x], i = y * W + x; kind[i] = c;
-    if ('#gSwIABCD'.includes(c)) solid[i] = 1;
+    if ('#gSwIXABCD'.includes(c)) solid[i] = 1;
     if (c === 'D') drain[i] = 1;
     if (c in FLU) liq[i] = FLU[c];
     if (c >= '1' && c <= '4') {
@@ -33,6 +33,7 @@ function react(s) {
     for (const [dx, dy] of DIRS) {
       const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
       const j = ny * W + nx;
+      if (liq[i] === 0 && kind[j] === 'X') { solid[j] = 0; kind[j] = '.'; ch = true; }
       if (liq[i] === 2) {
         if (liq[j] === 0) { liq[j] = -1; liq[i] = -1; solid[i] = 1; kind[i] = 'S'; ch = true; break; }
         if (liq[j] === 1) { liq[j] = -1; ch = true; }

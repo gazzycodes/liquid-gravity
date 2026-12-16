@@ -116,6 +116,15 @@
     '     base = mix(base, vec3(0.75,0.9,1.0), smoothstep(0.08,0.,depth)*0.5);\n' +
     '     base += vec3(1.0,0.5,0.2)*heat*0.9; emis = max(emis, 0.25 + heat*0.6);\n' +
     '     rimCol = vec3(0.85,0.98,1.0); rimAmt = 1.3; gloss = 1.0;\n' +
+    '   } else if(mat==6){ // salt: pink-white crystal, darkens and pits as water eats it\n' +
+    '     vec2 tc = (floor(w)+0.5)/u_lvl; float wet = texture(u_heat, tc).r;\n' +
+    '     vec2 cc = floor(w*3.); float fac = vnoise(cc*1.7); float sp = vnoise(w*18.);\n' +
+    '     base = mix(vec3(0.82,0.7,0.76), vec3(1.0,0.93,0.95), fac*0.7+sp*0.3);\n' +
+    '     base *= 0.9 + 0.2*step(0.5, fract(dot(w,vec2(2.1,1.3))));\n' +
+    '     float pit = smoothstep(0.55, 0.75, vnoise(w*7.) + wet*0.6);\n' +
+    '     base = mix(base, vec3(0.45,0.5,0.62), wet*0.5 + pit*wet*0.4);\n' +
+    '     if(u_look==1) base *= 0.82;\n' +
+    '     rimCol = vec3(1.0,0.88,0.94); rimAmt = 0.9; gloss = 0.8; emis = max(emis, 0.08);\n' +
     '   } else if(mat>=12){ // gate: energy barrier in the colour of the cup that opens it\n' +
     '     int gi = mat-12; vec3 gc = gi==0?u_cupCol[0].rgb:(gi==1?u_cupCol[1].rgb:(gi==2?u_cupCol[2].rgb:u_cupCol[3].rgb));\n' +
     '     float bars = 0.5+0.5*sin((w.x-w.y)*9.+u_time*5.);\n' +
@@ -136,7 +145,7 @@
     '   }\n' +
     '   vec3 wc = base * (0.85 + 0.35*light*bevel);\n' +
     '   wc += vec3(1.)*pow(max(light,0.),6.)*bevel*0.35*gloss;\n' +
-    '   if(u_look==1 && (mat==3 || mat==7)) rimCol = mix(rimCol, vec3(0.16,0.3,0.45), 0.7);\n' +
+    '   if(u_look==1 && (mat==3 || mat==7 || mat==6)) rimCol = mix(rimCol, vec3(0.16,0.3,0.45), 0.7);\n' +
     '   float rim = smoothstep(0.07,0.0,depth);\n' +
     '   wc += rimCol * rim * rimAmt * (0.45 + 0.55*max(light,0.));\n' +
     '   wc += u_accent * smoothstep(0.35,0.05,depth) * 0.10 * rimAmt;\n' +
@@ -155,6 +164,7 @@
     '   else if(m==3){ lc = vec3(0.55,0.95,1.0); fillA = 0.03; hatch = 0.; }\n' +
     '   else if(m==4){ lc = vec3(0.62,0.66,0.64); hatch = step(0.85, fract((w.x-w.y)*3.)) + step(0.85, fract((w.x+w.y)*3.)); }\n' +
     '   else if(m==7){ lc = mix(vec3(0.75,0.95,1.0), vec3(1.0,0.55,0.2), heat); hatch = step(0.8, fract(w.x*4.)) + step(0.8, fract(w.y*4.)); }\n' +
+    '   else if(m==6){ lc = mix(vec3(1.0,0.85,0.92), vec3(0.6,0.7,0.9), heat); hatch = step(0.7, fract((w.x*2.+w.y)*2.)); }\n' +
     '   else if(m>=12){ int gi = m-12; lc = gi==0?u_cupCol[0].rgb:(gi==1?u_cupCol[1].rgb:(gi==2?u_cupCol[2].rgb:u_cupCol[3].rgb)); fillA = 0.16; hatch = step(0.6, fract((w.x-w.y)*3.+u_time*1.5)); }\n' +
     '   else if(m>=8){ int fq = m-8; lc = fq==0?u_fc[0]:(fq==1?u_fc[2]:u_fc[4]); fillA = 0.3; }\n' +
     '   float edge = 1.-smoothstep(dw*0.6, dw*1.9, abs(d));\n' +

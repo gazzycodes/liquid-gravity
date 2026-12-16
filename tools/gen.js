@@ -17,7 +17,11 @@ const WORLDS = [
   { fluids: ['W', 'O'], cups: [1, 3], drains: [0, 2], bars: [2, 4], wood: 0, ice: 0, gates: 0, glass: 0.3 },
   { fluids: ['W', 'L', 'O'], cups: [1, 2], drains: [0, 2], bars: [1, 4], wood: [1, 3], ice: 0, gates: 0, glass: 0.2, needLava: true },
   { fluids: ['L', 'W'], cups: [1, 2], drains: [0, 2], bars: [1, 4], wood: 0, ice: [1, 3], gates: 0, glass: 0.2, needIce: true },
-  { fluids: ['W', 'O', 'L'], cups: [2, 3], drains: [0, 2], bars: [1, 4], wood: [0, 2], ice: [0, 1], gates: 1, glass: 0.2, needGate: true }
+  { fluids: ['W', 'O', 'L'], cups: [2, 3], drains: [0, 2], bars: [1, 4], wood: [0, 2], ice: [0, 1], gates: 1, glass: 0.2, needGate: true },
+  // Salt: water wears salt away, oil and lava do not
+  { fluids: ['W', 'O'], cups: [1, 3], drains: [0, 2], bars: [1, 4], wood: 0, ice: 0, salt: [1, 3], gates: 0, glass: 0.25, needSalt: true },
+  // Crucible: everything at once
+  { fluids: ['W', 'O', 'L'], cups: [2, 3], drains: [0, 2], bars: [1, 3], wood: [0, 2], ice: [0, 1], salt: [0, 2], gates: 0, glass: 0.2, needLava: true }
 ];
 
 function gen(world, R) {
@@ -58,6 +62,7 @@ function gen(world, R) {
   }
   // Frost has two flavours: ice plugs a cup, or melted ice is the only water
   const mode = world === 3 ? (R() < 0.5 ? 'plug' : 'iceOnly') : '';
+  const saltPlug = world === 5 && R() < 0.5;
   // cups
   const cupFluids = [];
   const nc = range(W.cups);
@@ -71,12 +76,15 @@ function gen(world, R) {
       let plug = null;
       if (world === 3 && mode === 'plug' && placed === 0) plug = 'I';
       if (world === 4 && placed === 1) plug = 'A';
+      if (world === 5 && saltPlug && placed === 0) plug = 'X';
+      if (world === 6 && placed === 0 && R() < 0.35) plug = pick(['X', 'I', 'w']);
       if (box(ix, iy, w2, h2, open, String(placed + 1), R() < W.glass ? 'g' : '#', plug)) { placed++; break; }
     }
   }
   if (placed < Math.max(1, Array.isArray(W.cups) ? W.cups[0] : W.cups)) return null;
   // liquid tanks, open upward so they rest calmly at the start
   let fluids = W.fluids.slice(0, world === 1 ? 2 : (world >= 2 ? ri(1, W.fluids.length) : 1));
+  if (world === 6) fluids = ri(0, 1) ? ['L', 'W'] : ['L', 'W', 'O'];
   if (mode === 'iceOnly') fluids = ['L'];
   if (world === 3 && !fluids.includes('L')) fluids.unshift('L');
   if (W.needLava && !fluids.includes('L')) fluids[0] = 'L';
@@ -117,6 +125,9 @@ function gen(world, R) {
   let iceN = mode === 'plug' ? 1 : 0;
   for (let i = mode === 'plug' ? ri(0, 1) : range(W.ice || 0) + (mode === 'iceOnly' ? 2 : 0); i > 0; i--) if (bar('I', mode === 'iceOnly' ? 3 : 2, 5)) iceN++;
   if (W.needIce && !iceN) return null;
+  let saltN = saltPlug ? 1 : 0;
+  for (let i = range(W.salt || 0); i > 0; i--) if (bar('X', 2, 5)) saltN++;
+  if (W.needSalt && !saltN) return null;
   return { map: g.map(r => r.join('')), cups };
 }
 
@@ -125,7 +136,7 @@ function gen(world, R) {
 function mutate(base, world, R) {
   const g = base.map.map(r => r.split('')), N = g.length;
   const ri = (a, b) => a + Math.floor(R() * (b - a + 1));
-  const special = { 2: 'w', 3: 'I', 4: 'I' }[world];
+  const special = { 2: 'w', 3: 'I', 4: 'I', 5: 'X', 6: 'X' }[world];
   const kinds = ['#', '#', 'D'].concat(special ? [special] : []);
   const clear = (x, y) => { for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const c = (g[y + dy] || [])[x + dx]; if (c === undefined || !'.#'.includes(c)) return false; } return g[y][x] === '.'; };
   let done = 0;
@@ -201,12 +212,12 @@ if (require.main === module) {
     const ca = solveCA(def, 7);
     if (!ca.par || ca.par < minPar) { bump(ca.par ? 'caEasy' : 'caFail'); continue; }
     // the world's special piece has to matter: with it turned into plain wall the level must get harder
-    const special = { 2: 'w', 3: 'I', 4: 'A' }[world];
+    const special = { 2: 'w', 3: 'I', 4: 'A', 5: 'X' }[world];
     if (special && def.map.join('').includes(special)) {
       const walled = Object.assign({}, def, { map: def.map.map(r => r.split(special).join('#')) });
       const cw = solveCA(walled, 7);
       if (cw.par && cw.par <= ca.par) { if (world !== 2 || !lv.cups.some(c => c.fluid === 'lava')) continue; }
-    } else if (special && world !== 2) continue;
+    } else if (special && world !== 2 && world !== 6) continue;
     caPass++;
     if (!startCalm(def)) { bump('calm'); continue; }
     const r = solve(def, Math.min(7, ca.par + (world >= 3 ? 2 : 1)));
