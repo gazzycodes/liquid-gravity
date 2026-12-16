@@ -74,7 +74,7 @@ let s = `/* Liquid Gravity - levels. 16x16 tiles.
   var LEVELS = [
 `;
 s += out.map(l => `    {
-      name: ${JSON.stringify(l.name)}, chapter: ${l.chapter}, par: ${l.par},${l.gen ? ` gen: true, path: '${l.path}',` : ''}
+      name: ${JSON.stringify(l.name)}, chapter: ${l.chapter}, par: ${l.par},${l.gen ? ' gen: true,' : ''}${l.path ? ` path: '${l.path}',` : ''}
 ${l.hint ? `      hint: ${JSON.stringify(l.hint)},\n` : ''}      cups: ${fmtCups(l.cups)},
       map: [
 ${l.map.map(r => "        '" + r + "'").join(',\n')}

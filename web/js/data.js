@@ -20,6 +20,14 @@
     return fluid === 0 ? F.water.ui : fluid === 1 ? F.oil.ui : fluid === 2 ? F.lava.ui : '#e4dcff';
   };
 
+  // looks picked in settings: index matches renderer.look
+  LG.LOOKS = [
+    { id: 'dark', name: 'Dark' },
+    { id: 'light', name: 'Light' },
+    { id: 'geek', name: 'Geek' }
+  ];
+  LG.GEEK_GREEN = [0.24, 1.0, 0.54];
+
   function hex(h) { return [parseInt(h.substr(1, 2), 16) / 255, parseInt(h.substr(3, 2), 16) / 255, parseInt(h.substr(5, 2), 16) / 255]; }
 
   LG.THEMES = [

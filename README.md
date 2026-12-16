@@ -18,9 +18,11 @@ The app ID is `com.uruj.liquidgravity` from build 7. Builds 1 to 6 used `com.gaz
 - Tap the **right** half of the screen to turn the world clockwise, the **left** half to turn it anticlockwise.
 - Fill every glowing cup with its liquid. A cup seals itself when it is full.
 - There is no tap limit. Par taps or fewer earns three stars, up to two over par earns two, and any finish earns one. Made a wrong turn? **Undo** takes back the last tap, and **Restart** (top right) starts the level fresh.
+- **Hint** (the bulb at the bottom) lights up the side to tap next on a proven route. If your taps have left that route, it first steps back to where they left it. Hints are free for now.
 - A level only ends early when drains have swallowed so much liquid that the cups can no longer be filled.
 - **Daily drop**: one shared level a day, the same for everyone. Beat the par and share your tap count. Play it on days in a row to build a streak.
 - Stars unlock new liquid colours under the palette button on the title screen.
+- **Looks**: pick Dark, Light or Geek (a green terminal wireframe) in Settings. The choice is saved.
 
 The liquids follow simple rules:
 
@@ -50,7 +52,8 @@ Every level's par comes from the solver in `tools/solve.js`, which tries every t
   - `js/sim.js`: particle fluid (double density relaxation) with per-liquid weight, thickness and friction, reactions, burning wood, drains and cups.
   - `js/render.js`: liquid drawn as soft particles into a float buffer, then a composite pass with refraction, caustics, glow, a bevelled glass and stone maze, bloom and screen ripples.
   - `js/fx.js`, `js/audio.js`: splash, steam and spark particles, and sound and per-world music made live with Web Audio.
-  - `js/game.js`: screens, world map, saving, stars, undo, streaks, liquid colours, daily drop, haptics and sharing.
+  - `js/game.js`: screens, world map, saving, stars, undo, hints, looks, streaks, liquid colours, daily drop, haptics and sharing.
+  - `js/ads.js`: the one place a rewarded ad will go later. Today `LG.ads.rewarded` just grants the hint.
   - `js/levels.js`: the level maps.
 - `android/` is a thin Kotlin WebView shell that serves `web/` from the APK, with real haptics and the Android share sheet.
 - `.github/workflows/android.yml` builds a signed APK on every push to `main` and publishes it as a release.
@@ -70,7 +73,7 @@ node tools/solve.js all 5     # par for every level
 node tools/peek.js 6 LRRL     # text picture of level 7 after the taps L R R L
 ```
 
-Hand-made levels in `levels.js` stay; generated ones are marked `gen` and carry their solution in `path`.
+Hand-made levels in `levels.js` stay; generated ones are marked `gen`. Every level carries its solution in `path`, which the hint button follows.
 
 ### Signing
 
@@ -78,7 +81,7 @@ Hand-made levels in `levels.js` stay; generated ones are marked `gen` and carry 
 
 ## Later
 
-Monetisation (rewarded hint ads, a one-time remove-ads purchase, liquid skins) comes after the mechanics feel right. The game already keeps hooks for it: hints, a results screen and a daily share card.
+Monetisation (rewarded hint ads, a one-time remove-ads purchase, liquid skins) comes after the mechanics feel right. The game already keeps hooks for it: the hint button calls `LG.ads.rewarded` in `web/js/ads.js`, plus a results screen and a daily share card.
 
 ## Licence
 

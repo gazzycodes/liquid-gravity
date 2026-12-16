@@ -37,17 +37,19 @@
     'uniform mat3 u_s2w; uniform vec2 u_res, u_lvl, u_fluidTexel; uniform float u_time, u_angle, u_scale, u_thresh;\n' +
     'uniform vec3 u_bgA, u_bgB, u_accent, u_wall, u_wallRim;\n' +
     'uniform vec4 u_cupRect[4]; uniform vec4 u_cupCol[4]; uniform vec4 u_cupState[4]; uniform int u_cups;\n' +
-    'uniform vec3 u_fc[6];\n' + // water light/deep, oil light/deep, lava hot/crust
+    'uniform vec3 u_fc[6]; uniform int u_look;\n' + // u_look 0 dark, 1 light, 2 geek; u_fc: water light/deep, oil light/deep, lava hot/crust
     NOISE + '\n' +
     'vec2 toWorld(vec2 px){ return (u_s2w*vec3(px,1.)).xy; }\n' +
     'float sdfAt(vec2 w){ vec2 uv = w/u_lvl; if(uv.x<0.||uv.y<0.||uv.x>1.||uv.y>1.) return 1.0 + max(max(-uv.x,uv.x-1.),max(-uv.y,uv.y-1.))*u_lvl.x; return texture(u_sdf, uv).r*2.-1.; }\n' +
     'int matAt(vec2 w){ vec2 uv = w/u_lvl; if(uv.x<0.||uv.y<0.||uv.x>1.||uv.y>1.) return 0; return int(texture(u_mat, uv).r*255.+0.5); }\n' +
     'vec3 background(vec2 px){\n' +
     ' vec2 uv = px/u_res; float t = u_time*0.03;\n' +
-    ' vec3 c = mix(u_bgA, u_bgB, smoothstep(0.,1.,uv.y));\n' +
+    ' if(u_look==2) return vec3(0.0,0.03,0.012) + vec3(0.0,0.025,0.01)*(1.-uv.y);\n' +
+    ' vec3 c = u_look==1 ? mix(mix(vec3(0.975,0.982,1.0), u_accent, 0.07), mix(vec3(0.86,0.9,0.95), u_accent, 0.2), smoothstep(0.,1.,uv.y)) : mix(u_bgA, u_bgB, smoothstep(0.,1.,uv.y));\n' +
     ' vec2 q = vec2(uv.x*1.6, uv.y*2.2);\n' +
     ' float a = fbm(q + vec2(t, -t*0.7)); float b = fbm(q*1.7 - vec2(t*1.3, t*0.4) + a);\n' +
     ' float aur = smoothstep(0.35,0.95,b) * (0.6+0.4*sin(uv.x*6.+u_time*0.2));\n' +
+    ' if(u_look==1) return mix(c, u_accent*0.75, aur*0.1);\n' +
     ' c += u_accent * aur * 0.22;\n' +
     ' float stars = step(0.9965, hash(floor(px/2.))) * (0.5+0.5*sin(u_time*2.+hash(floor(px/2.)+3.)*40.));\n' +
     ' c += vec3(stars)*0.35;\n' +
@@ -57,13 +59,16 @@
     ' vec2 px = vec2(v_uv.x*u_res.x, (1.-v_uv.y)*u_res.y);\n' +
     ' vec2 w = toWorld(px);\n' +
     ' float d = sdfAt(w);\n' +
+    ' float dw = fwidth(d) + 1e-4; vec2 wwd = fwidth(w) + 1e-4;\n' +
     ' vec3 bg = background(px);\n' +
+    ' if(u_look==2){ vec2 gq = abs(fract(w+0.5)-0.5)/wwd; bg += u_accent*(1.-min(min(gq.x,gq.y),1.))*0.09; }\n' +
     ' float emis = 0.;\n' +
     ' // shadow cast toward screen-down, ambient occlusion\n' +
     ' vec2 sOff = (u_s2w*vec3(0.,1.,0.)).xy; sOff = normalize(sOff)*0.22;\n' +
     ' float ds = sdfAt(w - sOff);\n' +
     ' float shadow = (1.-smoothstep(-0.05,0.25,ds))*0.55;\n' +
     ' float ao = exp(-max(d,0.)*5.)*0.35;\n' +
+    ' if(u_look==2){ shadow = 0.; ao = 0.; }\n' +
     ' vec3 col = bg*(1.-shadow)*(1.-ao);\n' +
     ' int mat = matAt(w);\n' +
     ' // drains: swirling void\n' +
@@ -78,7 +83,7 @@
     '     col += u_cupCol[i].rgb*(0.10+0.06*pulse+stripes*0.06);\n' +
     '     col += u_cupCol[i].rgb*smoothstep(0.18,0.0,edge)*0.25*pulse; } }\n' +
     ' // ------- walls -------\n' +
-    ' if(d < 0.02){\n' +
+    ' if(d < 0.02 && u_look!=2){\n' +
     '   float e = 0.03; vec2 g = vec2(sdfAt(w+vec2(e,0))-sdfAt(w-vec2(e,0)), sdfAt(w+vec2(0,e))-sdfAt(w-vec2(0,e)));\n' +
     '   vec2 n = length(g)>1e-5 ? normalize(g) : vec2(0.,-1.);\n' +
     '   vec2 ns = rotS(n);\n' +
@@ -124,12 +129,14 @@
     '     rimCol = lc*1.6+0.2; rimAmt = 1.5; gloss = 1.0;\n' +
     '   } else { // regular wall\n' +
     '     base = u_wall * (0.75 + 0.5*grainN);\n' +
+    '     if(u_look==1) base = (u_wall*1.5 + vec3(0.13,0.15,0.2)) * (0.8 + 0.4*grainN);\n' +
     '     base += u_accent*0.05*smoothstep(0.2,1.2,depth);\n' +
     '     float facet = vnoise(floor(w*2.)+0.5);\n' +
     '     base *= 0.9+0.2*facet;\n' +
     '   }\n' +
     '   vec3 wc = base * (0.85 + 0.35*light*bevel);\n' +
     '   wc += vec3(1.)*pow(max(light,0.),6.)*bevel*0.35*gloss;\n' +
+    '   if(u_look==1 && (mat==3 || mat==7)) rimCol = mix(rimCol, vec3(0.16,0.3,0.45), 0.7);\n' +
     '   float rim = smoothstep(0.07,0.0,depth);\n' +
     '   wc += rimCol * rim * rimAmt * (0.45 + 0.55*max(light,0.));\n' +
     '   wc += u_accent * smoothstep(0.35,0.05,depth) * 0.10 * rimAmt;\n' +
@@ -138,6 +145,22 @@
     '   float inside = smoothstep(aa, -aa, d);\n' +
     '   col = mix(col, wc, inside);\n' +
     '   if(mat!=3 && mat!=7 && mat<8) emis *= inside;\n' +
+    ' } else if(u_look==2 && d < 0.2){ // geek: wireframe walls, outline + hatch\n' +
+    '   float e = 0.03; vec2 g = vec2(sdfAt(w+vec2(e,0))-sdfAt(w-vec2(e,0)), sdfAt(w+vec2(0,e))-sdfAt(w-vec2(0,e)));\n' +
+    '   vec2 n = length(g)>1e-5 ? normalize(g) : vec2(0.,-1.);\n' +
+    '   int m = d>0. ? matAt(w - n*(d+0.06)) : mat;\n' +
+    '   vec2 tc = (floor(w - n*max(d+0.06,0.))+0.5)/u_lvl; float heat = texture(u_heat, tc).r;\n' +
+    '   vec3 lc = u_accent; float fillA = 0.08; float hatch = step(0.8, fract((w.x+w.y)*3.));\n' +
+    '   if(m==2){ lc = mix(vec3(1.0,0.66,0.22), vec3(1.0,0.25,0.05), heat); fillA = 0.1 + heat*0.3; hatch = step(0.75, fract(w.y*5.)); }\n' +
+    '   else if(m==3){ lc = vec3(0.55,0.95,1.0); fillA = 0.03; hatch = 0.; }\n' +
+    '   else if(m==4){ lc = vec3(0.62,0.66,0.64); hatch = step(0.85, fract((w.x-w.y)*3.)) + step(0.85, fract((w.x+w.y)*3.)); }\n' +
+    '   else if(m==7){ lc = mix(vec3(0.75,0.95,1.0), vec3(1.0,0.55,0.2), heat); hatch = step(0.8, fract(w.x*4.)) + step(0.8, fract(w.y*4.)); }\n' +
+    '   else if(m>=12){ int gi = m-12; lc = gi==0?u_cupCol[0].rgb:(gi==1?u_cupCol[1].rgb:(gi==2?u_cupCol[2].rgb:u_cupCol[3].rgb)); fillA = 0.16; hatch = step(0.6, fract((w.x-w.y)*3.+u_time*1.5)); }\n' +
+    '   else if(m>=8){ int fq = m-8; lc = fq==0?u_fc[0]:(fq==1?u_fc[2]:u_fc[4]); fillA = 0.3; }\n' +
+    '   float edge = 1.-smoothstep(dw*0.6, dw*1.9, abs(d));\n' +
+    '   float inside = smoothstep(dw, -dw, d);\n' +
+    '   col = mix(col, lc*(fillA + 0.16*clamp(hatch,0.,1.)), inside) + lc*edge;\n' +
+    '   emis = max(emis, edge*0.55 + inside*(m>=12 ? 0.3 : (m>=8 && m<12 ? 0.25 : 0.)));\n' +
     ' }\n' +
     ' // ------- liquid -------\n' +
     ' vec2 fuv = v_uv;\n' +
@@ -165,6 +188,7 @@
     '   float fres = pow(1.-n.z, 2.);\n' +
     '   vec3 refr = background(px + n.xy*28.*u_scale*0.03);\n' +
     '   float opac = mix(0.72, 0.9, depthF)*cw.r + 0.9*cw.g + 1.0*cw.b;\n' +
+    '   if(u_look==1) opac = max(opac, 0.9);\n' +
     '   vec3 liq = mix(refr*(0.6+0.4*cw.r), fcol, opac);\n' +
     '   float caust = smoothstep(0.55,0.9, fbm(w*3.+vec2(u_time*0.5,-u_time*0.3)))*(1.-depthF)*cw.r;\n' +
     '   liq += u_fc[0]*caust*0.35;\n' +
@@ -174,9 +198,18 @@
     '   liq += mix(vec3(0.6,0.9,1.0), vec3(1.,0.7,0.3), cw.g+cw.b)*fres*0.6;\n' +
     '   float surf = smoothstep(u_thresh+0.22, u_thresh+0.02, D);\n' +
     '   liq += mix(vec3(0.75,0.97,1.0), vec3(1.0,0.9,0.6), cw.g+cw.b)*surf*0.55;\n' +
+    '   if(u_look==2){ // geek: flat phosphor fill, dither, bright surface line\n' +
+    '     vec3 fc = u_fc[0]*cw.r + u_fc[2]*cw.g + mix(u_fc[4],u_fc[5],0.25)*cw.b;\n' +
+    '     float dith = mod(floor(px.x/3.)+floor(px.y/3.), 2.);\n' +
+    '     float inner = smoothstep(u_thresh+0.04, u_thresh+0.3, D);\n' +
+    '     liq = fc*(0.28 + 0.2*dith*inner) + fc*(1.-inner)*1.15;\n' +
+    '     col = mix(col, liq, alpha); emis = max(emis, alpha*((1.-inner)*0.6 + cw.b*0.35));\n' +
+    '   } else {\n' +
     '   col = mix(col, liq, alpha);\n' +
     '   emis = max(emis, alpha*(cw.b*0.95 + spec*0.4 + fres*0.25 + surf*0.3*(1.-cw.b)));\n' +
+    '   }\n' +
     ' }\n' +
+    ' if(u_look==1) emis *= 0.35;\n' +
     ' o = vec4(col, emis);\n' +
     '}';
 
@@ -215,7 +248,7 @@
     ' o = vec4(c,1.); }';
 
   var FS_FINAL = '#version 300 es\nprecision highp float;\n' +
-    'in vec2 v_uv; uniform sampler2D u_scene, u_bloom; uniform vec2 u_res; uniform float u_time, u_bloomAmt, u_fade;\n' +
+    'in vec2 v_uv; uniform sampler2D u_scene, u_bloom; uniform vec2 u_res; uniform float u_time, u_bloomAmt, u_fade; uniform int u_look;\n' +
     'uniform vec4 u_wave[3];\n' + // x,y (uv), radius, strength
     'out vec4 o;\n' +
     'float hash(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }\n' +
@@ -227,8 +260,9 @@
     ' vec3 bl = texture(u_bloom, uv).rgb;\n' +
     ' col += bl*u_bloomAmt;\n' +
     ' float vig = smoothstep(1.15, 0.35, length(cc*vec2(1.0,0.85))*1.25);\n' +
-    ' col *= mix(0.55, 1.0, vig);\n' +
-    ' col = col/(1.+col*0.12);\n' + // soft tonemap
+    ' col *= mix(u_look==1 ? 0.86 : 0.55, 1.0, vig);\n' +
+    ' if(u_look==1) col = min(col, vec3(1.)); else col = col/(1.+col*0.12);\n' + // soft tonemap
+    ' if(u_look==2) col *= 0.84 + 0.16*step(1.0, mod(gl_FragCoord.y, 3.0));\n' + // scanlines
     ' col = pow(col, vec3(0.95));\n' +
     ' col += (hash(gl_FragCoord.xy + fract(u_time)*100.)-0.5)*0.025;\n' +
     ' o = vec4(col*u_fade, 1.); }';
@@ -300,6 +334,7 @@
     this.quality = opts.quality || 1;
     this.sdfVersion = -1;
     this.theme = LG.THEMES ? LG.THEMES[0] : null;
+    this.look = 0; // 0 dark, 1 light, 2 geek
     this.fade = 1;
   }
 
@@ -437,7 +472,8 @@
     gl.uniform2f(U.u_fluidTexel, 1 / this.tFluid.w, 1 / this.tFluid.h);
     gl.uniform1f(U.u_time, time); gl.uniform1f(U.u_angle, view.angle);
     gl.uniform1f(U.u_scale, view.scale); gl.uniform1f(U.u_thresh, 0.32);
-    gl.uniform3fv(U.u_bgA, theme.bgA); gl.uniform3fv(U.u_bgB, theme.bgB); gl.uniform3fv(U.u_accent, theme.accent);
+    gl.uniform3fv(U.u_bgA, theme.bgA); gl.uniform3fv(U.u_bgB, theme.bgB); gl.uniform3fv(U.u_accent, this.look === 2 ? LG.GEEK_GREEN : theme.accent);
+    gl.uniform1i(U.u_look, this.look | 0);
     gl.uniform3fv(U.u_wall, theme.wall); gl.uniform3fv(U.u_wallRim, theme.rim);
     gl.uniform3fv(U.u_fc, LG.FLUID_COLORS_FLAT);
     var rects = new Float32Array(16), cols = new Float32Array(16), st = new Float32Array(16);
@@ -456,7 +492,9 @@
 
     // ---- fx particles ----
     if (fx && fx.count > 0) {
-      gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ONE, gl.ONE);
+      gl.enable(gl.BLEND);
+      // light look: normal premultiplied blending so splashes stay visible on a pale background
+      if (this.look === 1) gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE); else gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ONE, gl.ONE);
       gl.useProgram(this.pFx.p);
       gl.uniformMatrix3fv(this.pFx.u.u_w2c, false, M.w2c);
       gl.uniform2f(this.pFx.u.u_px, 2 * view.scale / this.w, 2 * view.scale / this.h);
@@ -495,7 +533,7 @@
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tScene.tex); gl.uniform1i(F.u.u_scene, 0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.tB1.tex); gl.uniform1i(F.u.u_bloom, 1);
     gl.uniform2f(F.u.u_res, this.w, this.h); gl.uniform1f(F.u.u_time, time);
-    gl.uniform1f(F.u.u_bloomAmt, 1.25); gl.uniform1f(F.u.u_fade, this.fade);
+    gl.uniform1f(F.u.u_bloomAmt, [1.25, 0.35, 1.0][this.look | 0]); gl.uniform1i(F.u.u_look, this.look | 0); gl.uniform1f(F.u.u_fade, this.fade);
     var wv = new Float32Array(12);
     for (i = this.waves.length - 1; i >= 0; i--) {
       var w = this.waves[i]; w.r += dt * 0.9; w.s *= Math.pow(0.12, dt);

@@ -9,7 +9,7 @@
   'use strict';
   var LEVELS = [
     {
-      name: "First Pour", chapter: 0, par: 1,
+      name: "First Pour", chapter: 0, par: 1, path: 'R',
       hint: "Tap the right side to turn the world. Fill the glowing cup.",
       cups: [{fluid: 'water'}],
       map: [
@@ -32,7 +32,7 @@
       ]
     },
     {
-      name: "Under the Shelf", chapter: 0, par: 2,
+      name: "Under the Shelf", chapter: 0, par: 2, path: 'LL',
       hint: "Each tap turns the world a quarter. Plan the route.",
       cups: [{fluid: 'water'}],
       map: [
@@ -55,7 +55,7 @@
       ]
     },
     {
-      name: "Mind the Drain", chapter: 0, par: 2,
+      name: "Mind the Drain", chapter: 0, par: 2, path: 'RL',
       hint: "Purple drains swallow liquid. Keep it away from them.",
       cups: [{fluid: 'water'}],
       map: [
@@ -122,7 +122,7 @@
       ]
     },
     {
-      name: "Two Cups", chapter: 0, par: 3,
+      name: "Two Cups", chapter: 0, par: 3, path: 'LLL',
       hint: "A full cup seals itself. Then go for the next one.",
       cups: [{fluid: 'water'}, {fluid: 'water'}],
       map: [
@@ -277,7 +277,7 @@
       ]
     },
     {
-      name: "Oil Floats", chapter: 1, par: 2,
+      name: "Oil Floats", chapter: 1, par: 2, path: 'LR',
       hint: "Oil is lighter than water. It rises to the gold cup.",
       cups: [{fluid: 'oil'}],
       map: [
@@ -300,7 +300,7 @@
       ]
     },
     {
-      name: "Layers", chapter: 1, par: 2,
+      name: "Layers", chapter: 1, par: 2, path: 'RL',
       hint: "Water sinks, oil rises. Let the layers sort themselves.",
       cups: [{fluid: 'oil', fill: 0.48}, {fluid: 'water', fill: 0.48}],
       map: [
@@ -433,7 +433,7 @@
       ]
     },
     {
-      name: "Two Fluids", chapter: 1, par: 4,
+      name: "Two Fluids", chapter: 1, par: 4, path: 'LRRL',
       hint: "Send each liquid to its own cup.",
       cups: [{fluid: 'oil'}, {fluid: 'water'}],
       map: [
@@ -544,7 +544,7 @@
       ]
     },
     {
-      name: "Hot Cup", chapter: 2, par: 1,
+      name: "Hot Cup", chapter: 2, par: 1, path: 'R',
       hint: "Some cups want lava. Mind the wood.",
       cups: [{fluid: 'lava', fill: 0.45}],
       map: [
@@ -787,7 +787,7 @@
       ]
     },
     {
-      name: "Ember Run", chapter: 2, par: 4,
+      name: "Ember Run", chapter: 2, par: 4, path: 'LRRL',
       hint: "Lava burns wood, and oil burns in lava. Keep them apart.",
       cups: [{fluid: 'oil'}, {fluid: 'lava'}],
       map: [
@@ -1075,7 +1075,7 @@
       ]
     },
     {
-      name: "Lava Lake", chapter: 4, par: 3,
+      name: "Lava Lake", chapter: 4, par: 3, path: 'LRR',
       hint: "Lava spoils a water cup. Clear it out of the way first.",
       cups: [{fluid: 'water'}],
       map: [
@@ -1165,7 +1165,7 @@
       ]
     },
     {
-      name: "Four Elements", chapter: 4, par: 4,
+      name: "Four Elements", chapter: 4, par: 4, path: 'LRRL',
       hint: "Water, oil and lava. Every one has its own cup.",
       cups: [{fluid: 'water'}, {fluid: 'oil'}, {fluid: 'lava'}],
       map: [
