@@ -21,7 +21,7 @@ const WORLDS = [
   // Salt: water wears salt away, oil and lava do not
   { fluids: ['W', 'O'], cups: [1, 3], drains: [0, 2], bars: [1, 4], wood: 0, ice: 0, salt: [1, 3], gates: 0, glass: 0.25, needSalt: true },
   // Crucible: everything at once
-  { fluids: ['W', 'O', 'L'], cups: [2, 3], drains: [0, 2], bars: [1, 3], wood: [0, 2], ice: [0, 1], salt: [0, 2], gates: 0, glass: 0.2, needLava: true }
+  { fluids: ['W', 'O', 'L'], cups: [1, 3], drains: [0, 1], bars: [1, 3], wood: [0, 2], ice: [0, 1], salt: [0, 2], gates: 0, glass: 0.2, needLava: true }
 ];
 
 function gen(world, R) {
@@ -84,7 +84,7 @@ function gen(world, R) {
   if (placed < Math.max(1, Array.isArray(W.cups) ? W.cups[0] : W.cups)) return null;
   // liquid tanks, open upward so they rest calmly at the start
   let fluids = W.fluids.slice(0, world === 1 ? 2 : (world >= 2 ? ri(1, W.fluids.length) : 1));
-  if (world === 6) fluids = ri(0, 1) ? ['L', 'W'] : ['L', 'W', 'O'];
+  if (world === 6) fluids = R() < 0.7 ? ['L', 'W'] : ['L', 'W', 'O'];
   if (mode === 'iceOnly') fluids = ['L'];
   if (world === 3 && !fluids.includes('L')) fluids.unshift('L');
   if (W.needLava && !fluids.includes('L')) fluids[0] = 'L';
@@ -92,7 +92,7 @@ function gen(world, R) {
   for (const f of fluids) {
     let ok = false;
     for (let t = 0; t < 80 && !ok; t++) {
-      const iw = ri(3, 5), ih = ri(2, 3);
+      const iw = world === 6 ? ri(3, 4) : ri(3, 5), ih = world === 6 ? 2 : ri(2, 3);
       const ix = ri(1, N - 1 - iw), iy = ri(2, N - 1 - ih);
       // bottom row must rest on the border or on a wall we add (box adds it)
       ok = box(ix, iy, iw, ih, 'up', f, R() < 0.25 ? 'g' : '#');

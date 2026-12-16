@@ -21,7 +21,11 @@ The app ID is `com.uruj.liquidgravity` from build 7. Builds 1 to 6 used `com.gaz
 - **Hint** (the bulb at the bottom) lights up the side to tap next on a proven route. If your taps have left that route, it first steps back to where they left it. Hints are free for now.
 - A level only ends early when drains have swallowed so much liquid that the cups can no longer be filled.
 - **Daily drop**: one shared level a day, the same for everyone. Beat the par and share your tap count. Play it on days in a row to build a streak.
-- Stars unlock new liquid colours under the palette button on the title screen.
+- **Endless**: solver-checked levels back to back, getting harder as you go. You start with 5 spare taps. Every tap over par spends one, beating par earns one back (up to 9), and a dead end costs 2. The run ends when the spares run out. Your best run is saved.
+- **Weekly challenge**: five harder levels, the same for everyone from Monday to Sunday. Finish all five for 60 drops.
+- **Worlds open with stars**: finishing a world's last level opens the next one once you hold enough stars (about half of what the earlier worlds hold). The results card and the world map show how many more you need.
+- **Drops** are earned in play: 5 for each new star, 10 for the daily drop, 5 for each weekly level and 60 for the whole week, 1 for each level in an endless run, and streak bonuses on days 3, 7, 14 and 30. Spend them in the **Shop** (the drop button on the title screen) on liquid colours and streak freezes. Some colours open with stars instead. There is no real money in the game yet.
+- **Streak freeze**: you start with one, and you can hold two. If you miss a day of the daily drop, a freeze keeps the streak going. Every 7-day streak earns one back.
 - **No way through**: if lava and water make stone that walls a cup off from the liquid it needs (or the lava that could melt the ice or burn the wood is gone), the level ends with a calm card offering Retry and Undo. If the board sits still after par taps with cups still open, the hint and restart bar shows.
 - **Looks**: pick Dark, Light or Geek (a green terminal wireframe) in Settings. The choice is saved.
 
@@ -33,7 +37,7 @@ The liquids follow simple rules:
 | Oil | Lighter than water, so it floats on top. Burns in lava. |
 | Lava | Slow and thick. Sets wood on fire. |
 
-Purple drains swallow anything that touches them. Wood burns away when lava touches it, and fire spreads along the plank. Stone made from water and lava becomes a new wall. Ice is a wall until lava touches it, then it melts into water. A gate is a glowing wall in a cup's colour, and it opens when that cup is full.
+Purple drains swallow anything that touches them. Pink salt is a wall until water has soaked it for about a second, then it dissolves. Wood burns away when lava touches it, and fire spreads along the plank. Stone made from water and lava becomes a new wall. Ice is a wall until lava touches it, then it melts into water. A gate is a glowing wall in a cup's colour, and it opens when that cup is full.
 
 ## Worlds
 
@@ -44,6 +48,8 @@ Purple drains swallow anything that touches them. Wood burns away when lava touc
 | Ember | Lava, burning wood, keeping oil and lava apart |
 | Frost | Ice, and melting it with lava |
 | Obsidian | Gates, and everything together |
+| Salt | Water wears salt away; oil and lava don't |
+| Crucible | Every liquid and every material at once |
 
 Every level's par comes from the solver in `tools/solve.js`, which tries every tap sequence and lets the liquid settle after each tap.
 
@@ -80,7 +86,7 @@ Hand-made levels in `levels.js` stay; generated ones are marked `gen`. Every lev
 
 ### Signing
 
-`android/keys/sideload.jks` is a public key for sideloaded test builds only, so updates install over each other. A Google Play release needs its own private upload key, kept out of this repo.
+`android/keys/sideload.jks` is a public key for sideloaded test builds only, so updates install over each other. A Google Play release needs its own private upload key, kept out of this repo. When the repository has the Actions secrets `UPLOAD_KEYSTORE_B64` (the .jks file in base64), `UPLOAD_STORE_PASSWORD` and `UPLOAD_KEY_ALIAS`, the Android build also makes a Play bundle (`.aab`, the `play` build type) signed with that key and prints its SHA-1 and SHA-256 in the job summary. The sideload APK keeps the public key.
 
 ## Later
 

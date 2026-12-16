@@ -26,6 +26,7 @@
 <section id="screen-title" class="screen">
   <div class="title-pills">
     <div class="pill"><svg class="ic gold"><use href="#i-star"/></svg><span id="title-stars">0</span></div>
+    <div class="pill" id="drops-pill"><svg class="ic dropc"><use href="#i-drop"/></svg><span id="title-drops">0</span></div>
     <div class="pill" id="streak-pill"><svg class="ic flame"><use href="#i-flame"/></svg><span id="title-streak">0</span></div>
   </div>
   <div class="title-top">
@@ -38,8 +39,12 @@
       <button id="btn-daily" class="btn glass tile"><span class="tile-h"><svg class="ic flame"><use href="#i-flame"/></svg>Daily drop</span><small id="daily-sub">New level today</small></button>
       <button id="btn-levels" class="btn glass tile"><span class="tile-h"><svg class="ic gold"><use href="#i-star"/></svg>Worlds</span><small id="worlds-sub">5 worlds</small></button>
     </div>
+    <div class="row">
+    <button id="btn-endless" class="btn glass tile"><span class="tile-h"><svg class="ic loop" viewBox="0 0 24 24"><path d="M7 8.5c-2 0-3.5 1.6-3.5 3.5S5 15.5 7 15.5c3.5 0 6.5-7 10-7 2 0 3.5 1.6 3.5 3.5S19 15.5 17 15.5c-3.5 0-6.5-7-10-7z"/></svg>Endless</span><small id="endless-sub">How far can you pour?</small></button>
+    <button id="btn-weekly" class="btn glass tile"><span class="tile-h"><svg class="ic crown" viewBox="0 0 24 24"><path d="M4 17l-1-9 5 4 4-7 4 7 5-4-1 9z"/><path d="M4.5 20h15"/></svg>Weekly</span><small id="weekly-sub">5 levels this week</small></button>
+    </div>
     <div class="icon-row">
-      <button id="btn-skins" class="icon-btn round" aria-label="Liquid colours"><svg class="fill"><use href="#i-drop"/></svg></button>
+      <button id="btn-skins" class="icon-btn round" aria-label="Shop"><svg class="fill"><use href="#i-drop"/></svg></button>
       <button id="btn-settings" class="icon-btn round" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></button>
     </div>
   </div>
@@ -63,7 +68,6 @@
   <button id="btn-undo" class="icon-btn round undo" aria-label="Undo"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
   <button id="btn-hint" class="icon-btn round hintb" aria-label="Hint"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.2h5c0-.9.4-1.7 1.1-2.2A6 6 0 0 0 12 3z"/></svg></button>
   <div id="stuck"><span>Stuck? Try a hint or a fresh start.</span><button id="btn-stuck-restart" class="btn primary">Restart</button></div>
-  <div id="toast"></div>
 </section>
 
 <section id="overlay-result" class="screen">
@@ -73,6 +77,7 @@
     <h2 id="res-title">Poured!</h2>
     <p id="res-sub"></p>
     <div id="res-badge" class="badge">New best</div>
+    <div id="res-drops" class="drops-gain"></div>
     <div class="res-progress"><div class="res-progress-label" id="res-prog-label"></div><div class="track"><div id="res-prog-fill"></div></div></div>
     <div class="row res-actions">
       <button id="btn-res-replay" class="btn glass">Retry</button>
@@ -84,10 +89,21 @@
 
 <section id="overlay-skins" class="screen">
   <div class="card">
-    <h2>Liquid colours</h2>
-    <p class="dim">Earn stars to unlock new colours for your water.</p>
+    <div class="shop-head"><h2>Shop</h2><div class="pill small"><svg class="ic dropc"><use href="#i-drop"/></svg><span id="shop-drops">0</span></div></div>
+    <p class="dim">Colours for your water. Earn drops from new stars, the daily drop, weekly levels, endless runs and streaks.</p>
     <div id="skin-grid"></div>
+    <button id="shop-freeze" class="shop-row"></button>
     <button id="btn-skins-close" class="btn primary">Done</button>
+  </div>
+</section>
+
+<section id="overlay-weekly" class="screen">
+  <div class="card">
+    <h2>Weekly challenge</h2>
+    <p class="dim" id="weekly-when"></p>
+    <div id="weekly-list"></div>
+    <p class="dim" id="weekly-reward"></p>
+    <button id="btn-weekly-close" class="btn primary">Done</button>
   </div>
 </section>
 
@@ -104,11 +120,13 @@
   </div>
 </section>
 
+<div id="toast"></div>
 <div id="fatal"></div>
 
 <script src="js/data.js"></script>
 <script src="js/sim.js"></script>
 <script src="js/levels.js"></script>
+<script src="js/endless.js"></script>
 <script src="js/fx.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/render.js"></script>

@@ -24,6 +24,10 @@
     s.skin = s.skin || 'classic';
     if (['dark', 'light', 'geek'].indexOf(s.look) < 0) s.look = 'dark';
     s.hints = s.hints || 0;
+    s.endless = s.endless || { best: 0, runs: 0 };
+    s.drops = s.drops || 0; s.owned = s.owned || {};
+    if (s.freeze === undefined) s.freeze = 1;
+    s.weekly = s.weekly || { w: -1, best: {}, paid: false };
     migrateOrder(s);
     return s;
   }
@@ -51,6 +55,24 @@
     d = d || new Date();
     var start = Date.UTC(2026, 11, 1), now = Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
     return Math.floor((now - start) / 86400000) + 1;
+  }
+  // weeks run Monday to Sunday (day 7 of the calendar above is a Monday)
+  function weekIndex(dn) { return Math.floor((dn || dayIndex()) / 7); }
+  var WEEKLY_N = 5, WEEKLY_PRIZE = 60;
+  function weeklyLevels(w) {
+    var all = LG.ENDLESS || [], pool = all.filter(function (l) { return l.par >= 3; });
+    if (pool.length < WEEKLY_N) pool = all.slice();
+    if (!pool.length) return [];
+    var r = (w * 2654435761) >>> 0 || 1, picks = [], used = {};
+    var rand = function () { r ^= r << 13; r >>>= 0; r ^= r >>> 17; r ^= r << 5; r >>>= 0; return r / 4294967296; };
+    for (var t = 0; picks.length < Math.min(WEEKLY_N, pool.length) && t < 500; t++) { var j = Math.floor(rand() * pool.length); if (!used[j]) { used[j] = 1; picks.push(pool[j]); } }
+    picks.sort(function (a, b) { return a.par - b.par; });
+    return picks.map(function (b, k) {
+      var map = b.map.slice(), path = b.path || '';
+      if (w & 1) { map = mirrorMap(map); path = path.replace(/[LR]/g, function (c) { return c === 'L' ? 'R' : 'L'; }); }
+      return { name: 'Weekly ' + (k + 1), chapter: b.chapter, par: b.par, cups: b.cups, map: map, path: path, weekly: { w: w, k: k },
+        hint: k ? '' : 'Five levels, the same for everyone this week. Finish all five for ' + WEEKLY_PRIZE + ' drops.' };
+    });
   }
   function dailyLevel(n) {
     var pool = LG.LEVELS.filter(function (l) { return l.daily !== false && l.par >= 2; });
@@ -102,6 +124,7 @@
   function Game() {
     LG.game = this;
     this.save = loadSave();
+    this.refreshUnlock();
     this.canvas = $('gl'); this.hud = $('hud2d'); this.hctx = this.hud.getContext('2d');
     this.audio = new LG.Audio(); this.audio.enabled = this.save.sound; this.audio.music = this.save.music;
     LG.setSkin(this.save.skin);
@@ -171,7 +194,7 @@
   };
 
   Game.prototype.show = function (id) {
-    ['screen-title', 'screen-levels', 'hud', 'overlay-result', 'overlay-settings', 'overlay-skins'].forEach(function (s) {
+    ['screen-title', 'screen-levels', 'hud', 'overlay-result', 'overlay-settings', 'overlay-skins', 'overlay-weekly'].forEach(function (s) {
       $(s).classList.toggle('show', s === id || (id === 'overlay-result' && s === 'hud'));
     });
     document.body.classList.toggle('playing', id === 'hud');
@@ -188,19 +211,69 @@
     $('title-streak').textContent = st; $('streak-pill').classList.toggle('cold', !this.save.daily[dn]);
     $('daily-sub').textContent = this.save.daily[dn] ? 'Done in ' + this.save.daily[dn] + ' taps · next ' + this.untilTomorrow() : (st ? 'Keep your ' + st + '-day streak' : 'New level today');
     var next = Math.min(this.save.unlocked, LG.LEVELS.length) - 1;
-    $('play-sub').textContent = 'Level ' + (next + 1) + ' · ' + LG.THEMES[LG.LEVELS[next].chapter].name;
+    var gw = this.gatedWorld();
+    $('play-sub').textContent = gw ? gw.need + ' stars to open ' + LG.THEMES[gw.ch].name : 'Level ' + (next + 1) + ' · ' + LG.THEMES[LG.LEVELS[next].chapter].name;
     var worldsOpen = LG.THEMES.filter(function (th, ci) { var f = LG.LEVELS.findIndex(function (l) { return l.chapter === ci; }); return f >= 0 && f < this.save.unlocked; }, this).length;
+    var pool = (LG.ENDLESS || []).length;
+    $('btn-endless').style.display = pool ? '' : 'none';
+    $('endless-sub').textContent = this.save.endless.best ? 'Best run ' + this.save.endless.best : 'How far can you pour?';
+    var wk = this.weekly(), wn = weeklyLevels(wk.w).length, wd = Object.keys(wk.best).length;
+    $('btn-weekly').style.display = wn ? '' : 'none';
+    $('weekly-sub').textContent = wk.paid ? 'Done · new in ' + this.weeklyEnds().split(' ')[0] : wd + ' of ' + wn + ' · ends in ' + this.weeklyEnds().split(' ')[0];
+    $('title-drops').textContent = this.save.drops;
     var worldsAll = LG.THEMES.filter(function (th, ci) { return LG.LEVELS.some(function (l) { return l.chapter === ci; }); }).length;
     $('worlds-sub').textContent = worldsOpen + ' of ' + worldsAll + ' worlds open';
   };
 
   Game.prototype.totalStars = function () { var t = 0; for (var k in this.save.stars) t += this.save.stars[k]; return t; };
-  Game.prototype.streakNow = function () { var s = this.save.streak, dn = dayIndex(); return s.last >= dn - 1 ? s.n : 0; };
+  // Worlds after the first also need stars: about half of what the earlier worlds hold
+  var GATE_SHARE = 0.45;
+  Game.prototype.worldGate = function (ch) {
+    var before = 0; LG.LEVELS.forEach(function (l) { if (l.chapter < ch) before++; });
+    return ch ? Math.floor(GATE_SHARE * 3 * before) : 0;
+  };
+  // the world the player is waiting on: last open level beaten, next one starts a new world
+  Game.prototype.gatedWorld = function () {
+    var u = this.save.unlocked, last = u - 1, next = LG.LEVELS[u];
+    if (!next || !this.save.stars[last] || LG.LEVELS[last].chapter === next.chapter) return null;
+    var need = this.worldGate(next.chapter) - this.totalStars();
+    return need > 0 ? { ch: next.chapter, need: need } : null;
+  };
+  // open the next world once the stars are there (after a replay earns them)
+  Game.prototype.refreshUnlock = function () {
+    var u = this.save.unlocked, next = LG.LEVELS[u];
+    if (!next || !this.save.stars[u - 1] || this.gatedWorld()) return false;
+    this.save.unlocked = u + 1; saveSave(this.save);
+    return next.chapter !== LG.LEVELS[u - 1].chapter;
+  };
+  Game.prototype.streakNow = function () {
+    var s = this.save.streak, dn = dayIndex();
+    if (s.last >= dn - 1) return s.n;
+    return s.n && dn - s.last - 1 <= this.save.freeze ? s.n : 0; // a freeze will cover the missed days
+  };
+  Game.prototype.addDrops = function (n) { if (n > 0) { this.save.drops += n; this.gained = (this.gained || 0) + n; } };
+  var STREAK_PRIZE = { 3: 20, 7: 50, 14: 100, 30: 250 };
+  Game.prototype.weekly = function () {
+    var w = weekIndex();
+    if (this.save.weekly.w !== w) this.save.weekly = { w: w, best: {}, paid: false };
+    return this.save.weekly;
+  };
+  Game.prototype.weeklyEnds = function () {
+    var left = 7 * (weekIndex() + 1) - dayIndex() - 1;
+    return (left > 0 ? left + 'd ' : '') + this.untilTomorrow();
+  };
   Game.prototype.untilTomorrow = function () {
     var d = new Date(), m = 24 * 60 - (d.getHours() * 60 + d.getMinutes());
     return Math.floor(m / 60) + 'h ' + (m % 60) + 'm';
   };
 
+  Game.prototype.gateNote = function (ci) {
+    var need = this.worldGate(ci), have = this.totalStars(), prev = ci ? LG.THEMES[ci - 1].name : '';
+    var prevDone = LG.LEVELS.some(function (l, k) { return l.chapter === ci && k === this.save.unlocked; }, this) && !!this.save.stars[this.save.unlocked - 1];
+    if (have >= need) return 'Finish ' + prev + ' to open this world';
+    if (prevDone) return 'Earn ' + (need - have) + ' more stars to open this world';
+    return 'Finish ' + prev + ' and hold ' + need + ' stars to open this world';
+  };
   Game.prototype.showLevels = function () {
     this.state = 'levels';
     if (!this.sim || this.def !== TITLE_LEVEL) this.loadSim(TITLE_LEVEL);
@@ -218,7 +291,7 @@
       sec.innerHTML = '<div class="world-head"><div><div class="num">World ' + (ci + 1) + '</div><h3>' + th.name + '</h3><div class="sub">' + th.sub + '</div></div>' +
         '<div class="world-stars"><svg class="ic gold" viewBox="0 0 24 24"><use href="#i-star"/></svg>' + got + ' / ' + lv.length * 3 + '</div></div>' +
         '<div class="world-bar"><i style="width:' + Math.round(100 * got / (lv.length * 3)) + '%"></i></div>' +
-        '<div class="gate-note">Finish ' + (ci ? LG.THEMES[ci - 1].name : '') + ' to open this world</div>';
+        '<div class="gate-note">' + self.gateNote(ci) + '</div>';
       var path = document.createElement('div'); path.className = 'path';
       var cols = 4, rows = Math.ceil(lv.length / cols), rowH = 82;
       path.style.height = (rows * rowH + 20) + 'px';
@@ -272,8 +345,70 @@
     this.show('hud'); this.updateHud(); this.toast(this.def.hint, 3800);
   };
 
+  // ---------- endless: solver-checked levels back to back on a budget of spare taps ----------
+  var RUN_SPARE = 5, RUN_MAX_SPARE = 9;
+  Game.prototype.startEndless = function () {
+    var seed = (Date.now() ^ (Math.random() * 1e9)) >>> 0;
+    this.run = { k: 0, spare: RUN_SPARE, rng: seed || 1, used: {}, over: false, best0: this.save.endless.best };
+    this.save.endless.runs++; saveSave(this.save);
+    this.playEndless();
+  };
+  Game.prototype.runRand = function () { var r = this.run; r.rng ^= r.rng << 13; r.rng >>>= 0; r.rng ^= r.rng >>> 17; r.rng ^= r.rng << 5; r.rng >>>= 0; return r.rng / 4294967296; };
+  Game.prototype.pickEndless = function () {
+    var pool = LG.ENDLESS || [], r = this.run, want = Math.min(2 + Math.floor(r.k / 3), 7), best = null, bd = 1e9, cands = [];
+    for (var i = 0; i < pool.length; i++) {
+      if (r.used[i]) continue;
+      var d = Math.abs(pool[i].par - want);
+      if (d < bd) { bd = d; cands = [i]; } else if (d === bd) cands.push(i);
+    }
+    if (!cands.length) { r.used = {}; return this.pickEndless(); }
+    var pick = cands[Math.floor(this.runRand() * cands.length)]; r.used[pick] = 1;
+    var b = pool[pick], flip = this.runRand() < 0.5;
+    return { name: 'Endless ' + (r.k + 1), chapter: b.chapter, par: b.par, cups: b.cups, map: flip ? mirrorMap(b.map) : b.map, endless: true };
+  };
+  Game.prototype.playEndless = function () {
+    this.mode = 'endless'; this.state = 'play';
+    this.loadSim(this.pickEndless());
+    this.show('hud'); this.updateHud();
+    if (!this.run.k) this.toast('Every tap over par costs a spare tap. Beat par to earn one back.', 4200);
+  };
+  Game.prototype.spend = function (n, why) {
+    var r = this.run; r.spare -= n;
+    if (n > 0) this.toast(why + ': ' + n + ' spare ' + (n === 1 ? 'tap' : 'taps'), 1600);
+    if (r.spare < 0) { this.runOver(); return true; }
+    return false;
+  };
+  Game.prototype.runOver = function () {
+    var r = this.run, e = this.save.endless; r.over = true;
+    this.ended = true; this.state = 'result'; this.lastWin = false; $('stuck').classList.remove('show');
+    var newBest = r.k > (r.best0 || 0) && r.k > 1; if (r.k > e.best) e.best = r.k; saveSave(this.save);
+    this.audio.fail();
+    $('res-title').textContent = 'Run over';
+    $('res-sub').textContent = 'You poured ' + r.k + (r.k === 1 ? ' level' : ' levels') + ' in a row.';
+    $('res-badge').className = 'badge' + (newBest ? ' show' : ''); $('res-badge').textContent = 'New best';
+    $('res-prog-label').textContent = 'Best run ' + e.best;
+    $('res-prog-fill').style.width = Math.round(100 * Math.min(1, r.k / Math.max(1, e.best))) + '%';
+    document.querySelectorAll('#res-stars svg').forEach(function (el) { el.setAttribute('class', ''); });
+    $('btn-res-replay').textContent = 'Again'; $('btn-res-replay').style.display = '';
+    $('btn-res-share').textContent = 'Share'; $('btn-res-share').style.display = r.k ? '' : 'none';
+    $('btn-res-next').textContent = 'Home';
+    $('overlay-result').classList.add('fail');
+    this.show('overlay-result'); $('btn-undo').classList.add('hide');
+  };
+
+  Game.prototype.leaveRun = function () {
+    var r = this.run, e = this.save.endless;
+    if (r && !r.over && r.k > e.best) { e.best = r.k; saveSave(this.save); }
+    this.startTitle();
+  };
+
   Game.prototype.restart = function () {
     if (this.state !== 'play' && this.state !== 'result') return;
+    if (this.mode === 'endless') {
+      if (this.run.over) { this.startEndless(); return; }
+      // a restart mid-level costs a spare tap; retrying after a dead end was already paid for
+      if (this.state === 'play' && this.taps > 0 && this.spend(1, 'Restart')) return;
+    }
     this.audio.whoosh(-1);
     this.state = 'play';
     this.loadSim(this.def);
@@ -286,17 +421,17 @@
   };
 
   Game.prototype.updateHud = function () {
-    $('hud-title').textContent = this.mode === 'daily' ? this.def.name : (this.levelIndex + 1) + ' · ' + this.def.name;
+    $('hud-title').textContent = this.mode === 'daily' || this.mode === 'weekly' ? this.def.name : this.mode === 'endless' ? 'Endless · ' + (this.run.k + 1) : (this.levelIndex + 1) + ' · ' + this.def.name;
     $('hud-taps').textContent = this.taps;
     // three stars that drop away as taps pass par and par + 2; no limit on taps
     var par = this.def.par || 0, html = '', st = par ? this.starsFor(Math.max(this.taps, 0)) : 3;
     for (var p = 0; p < 3; p++) html += '<svg class="' + (p < st ? '' : 'off') + '"><use href="#i-star"/></svg>';
-    $('hud-pips').innerHTML = html + '<b>PAR ' + (par || '?') + '</b>';
+    $('hud-pips').innerHTML = html + '<b>PAR ' + (par || '?') + '</b>' + (this.mode === 'endless' ? '<b class="spare">SPARE ' + Math.max(0, this.run.spare) + '</b>' : '');
     // a gentle way out once a run has drifted well past par
     this._nudge = this.nudgeOn(); $('stuck').classList.toggle('show', this._nudge);
     $('hud-taps').classList.toggle('over', par && this.taps > par);
-    $('btn-undo').classList.toggle('hide', !this.undoStack || !this.undoStack.length || this.state !== 'play');
-    $('btn-hint').classList.toggle('hide', this.state !== 'play' || !this.def.path);
+    $('btn-undo').classList.toggle('hide', !this.undoStack || !this.undoStack.length || this.state !== 'play' || this.mode === 'endless');
+    $('btn-hint').classList.toggle('hide', this.state !== 'play' || !this.def.path || this.mode === 'endless');
     document.documentElement.style.setProperty('--accent', this.accentCss(this.renderer.theme));
   };
 
@@ -332,19 +467,23 @@
     $('btn-levels').onclick = function () { self.audio.click(); self.showLevels(); };
     $('btn-daily').onclick = function () { self.audio.click(); self.playDaily(); };
     $('btn-levels-back').onclick = function () { self.audio.click(); self.startTitle(); };
-    $('btn-hud-back').onclick = function () { self.audio.click(); if (self.mode === 'daily') self.startTitle(); else self.showLevels(); };
+    $('btn-hud-back').onclick = function () { self.audio.click(); if (self.mode === 'endless') self.leaveRun(); else if (self.mode === 'daily') self.startTitle(); else if (self.mode === 'weekly') { self.startTitle(); self.openWeekly(); } else self.showLevels(); };
+    $('btn-endless').onclick = function () { self.audio.click(); self.startEndless(); };
+    $('btn-weekly').onclick = function () { self.audio.click(); self.openWeekly(); };
+    $('btn-weekly-close').onclick = function () { self.audio.click(); $('overlay-weekly').classList.remove('show'); self.startTitle(); };
+    $('shop-freeze').onclick = function () { self.buyFreeze(); };
     $('btn-hud-restart').onclick = function () { self.audio.click(); self.restart(); };
     $('btn-stuck-restart').onclick = function () { self.audio.click(); self.restart(); };
     $('btn-res-next').onclick = function () { self.audio.click(); self.resultNext(); };
     $('btn-res-replay').onclick = function () { self.audio.click(); self.restart(); };
-    $('btn-res-share').onclick = function () { self.audio.click(); if (self.lastWin) self.share(); else self.undo(); };
+    $('btn-res-share').onclick = function () { self.audio.click(); if (self.lastWin || (self.mode === 'endless' && self.run.over)) self.share(); else self.undo(); };
     $('btn-undo').onclick = function () { self.undo(); };
     $('btn-hint').onclick = function () { self.hint(); };
     Array.prototype.forEach.call(document.querySelectorAll('#set-look button'), function (b) {
       b.onclick = function () { self.audio.click(); self.setLook(b.dataset.look); };
     });
     $('btn-skins').onclick = function () { self.audio.click(); self.openSkins(); };
-    $('btn-skins-close').onclick = function () { self.audio.click(); $('overlay-skins').classList.remove('show'); self.startTitle(); };
+    $('btn-skins-close').onclick = function () { self.audio.click(); self.armed = null; $('overlay-skins').classList.remove('show'); self.startTitle(); };
     $('btn-settings').onclick = function () { self.audio.click(); self.openSettings(); };
     $('btn-settings-close').onclick = function () { self.audio.click(); $('overlay-settings').classList.remove('show'); };
     [['set-sound', 'sound'], ['set-music', 'music'], ['set-haptics', 'haptics']].forEach(function (p) {
@@ -383,6 +522,7 @@
   };
 
   Game.prototype.undo = function (quiet) {
+    if (this.mode === 'endless') return;
     if (!this.undoStack.length || (this.state !== 'play' && this.state !== 'result')) return;
     var u = this.undoStack.pop();
     this.sim = u.sim; this.taps = u.taps; this.cupSteps = u.steps; this.moves = u.moves || '';
@@ -399,6 +539,7 @@
   // route. If the taps so far have left the route, it first steps back to where they left it.
   // Hints go through LG.ads.rewarded, the spot for a rewarded ad later; for now it is free.
   Game.prototype.hint = function () {
+    if (this.mode === 'endless') return;
     if (this.state !== 'play' || this.ended) return;
     var self = this;
     this.audio.click();
@@ -640,14 +781,39 @@
       var prev = this.save.best[i];
       newBest = prev !== undefined && this.taps < prev;
       if (prev === undefined || this.taps < prev) this.save.best[i] = this.taps;
+      this.addDrops(5 * Math.max(0, stars - (this.save.stars[i] || 0)));
       this.save.stars[i] = Math.max(this.save.stars[i] || 0, stars);
-      this.save.unlocked = Math.max(this.save.unlocked, i + 2);
+      var cand = i + 2, nxt = LG.LEVELS[i + 1];
+      if (nxt && cand > this.save.unlocked && nxt.chapter !== this.def.chapter && this.totalStars() < this.worldGate(nxt.chapter)) cand = i + 1;
+      this.save.unlocked = Math.max(this.save.unlocked, cand);
+      var opened = this.refreshUnlock();
+    } else if (this.mode === 'endless') {
+      var rn = this.run, over = this.taps - (this.def.par || this.taps);
+      rn.k++; this.addDrops(1);
+      if (over <= 0) rn.spare = Math.min(RUN_MAX_SPARE, rn.spare + 1); else rn.spare -= over;
+      if (rn.k > this.save.endless.best) { this.save.endless.best = rn.k; newBest = rn.k > 1; }
     } else if (this.mode === 'daily') {
       var dn = this.def.daily;
       newBest = !!this.save.daily[dn] && this.taps < this.save.daily[dn];
       if (!this.save.daily[dn] || this.taps < this.save.daily[dn]) this.save.daily[dn] = this.taps;
       var sk = this.save.streak;
-      if (sk.last !== dn) { sk.n = sk.last === dn - 1 ? sk.n + 1 : 1; sk.last = dn; this.streakUp = true; }
+      if (sk.last !== dn) {
+        var gap = dn - sk.last - 1;
+        if (sk.n && gap > 0 && gap <= this.save.freeze) { this.save.freeze -= gap; sk.n++; this.toast('Streak freeze used: your streak is safe', 2600); }
+        else sk.n = sk.last === dn - 1 ? sk.n + 1 : 1;
+        sk.last = dn; this.streakUp = true;
+        this.addDrops(10);
+        var prize = STREAK_PRIZE[sk.n] || (sk.n > 30 && sk.n % 30 === 0 ? 250 : 0);
+        if (prize) this.addDrops(prize);
+        if (sk.n % 7 === 0 && this.save.freeze < 2) { this.save.freeze++; this.toast(sk.n + '-day streak: +' + prize + ' drops and a streak freeze', 3000); }
+        else if (prize) this.toast(sk.n + '-day streak: +' + prize + ' drops', 3000);
+      }
+    } else if (this.mode === 'weekly') {
+      var wk = this.weekly(), wi = this.def.weekly.k, pb = wk.best[wi];
+      newBest = pb !== undefined && this.taps < pb;
+      if (pb === undefined) this.addDrops(5);
+      if (pb === undefined || this.taps < pb) wk.best[wi] = this.taps;
+      if (!wk.paid && Object.keys(wk.best).length >= weeklyLevels(wk.w).length) { wk.paid = true; this.addDrops(WEEKLY_PRIZE); this.toast('Weekly challenge done: +' + WEEKLY_PRIZE + ' drops', 3000); }
     }
     saveSave(this.save);
     this.audio.win();
@@ -664,10 +830,25 @@
       LG.LEVELS.forEach(function (l, k) { if (l.chapter === ch) { max += 3; got += self.save.stars[k] || 0; } });
       label = LG.THEMES[ch].name + ' stars ' + got + ' / ' + max;
       pct = got / max;
+      var gw = this.gatedWorld(), nextGate = null;
+      LG.THEMES.forEach(function (th, c) { if (nextGate === null && c > ch && LG.LEVELS.some(function (l) { return l.chapter === c; }) && self.totalStars() < self.worldGate(c)) nextGate = c; });
       var nextSkin = LG.SKINS.filter(function (k) { return k.stars > self.totalStars(); })[0];
-      if (nextSkin) label += ' · ' + (nextSkin.stars - this.totalStars()) + ' more for ' + nextSkin.name;
-      var nl = LG.LEVELS[i + 1];
-      if (nl && nl.chapter !== ch && i + 2 > prevUnlocked) { this.toast('New world open: ' + LG.THEMES[nl.chapter].name, 2600); if (this.audio.unlock) this.audio.unlock(); }
+      if (gw) {
+        label = gw.need + ' more ' + (gw.need === 1 ? 'star' : 'stars') + ' to open ' + LG.THEMES[gw.ch].name;
+        pct = this.totalStars() / this.worldGate(gw.ch);
+        if (i === this.save.unlocked - 1) this.toast('Replay levels for 3 stars to open ' + LG.THEMES[gw.ch].name, 3200);
+      } else if (nextGate !== null) label += ' · ' + (this.worldGate(nextGate) - this.totalStars()) + ' to open ' + LG.THEMES[nextGate].name;
+      else if (nextSkin) label += ' · ' + (nextSkin.stars - this.totalStars()) + ' more for ' + nextSkin.name;
+      var nl = LG.LEVELS[this.save.unlocked - 1];
+      if (opened || (nl && nl.chapter !== ch && this.save.unlocked > prevUnlocked && LG.LEVELS[this.save.unlocked - 2].chapter !== nl.chapter)) { this.toast('New world open: ' + LG.THEMES[nl.chapter].name, 2600); if (this.audio.unlock) this.audio.unlock(); }
+    } else if (this.mode === 'endless') {
+      var rr = this.run;
+      label = 'Run ' + rr.k + ' · ' + Math.max(0, rr.spare) + ' spare ' + (rr.spare === 1 ? 'tap' : 'taps') + ' · best ' + this.save.endless.best;
+      pct = Math.min(1, rr.k / Math.max(10, this.save.endless.best));
+    } else if (this.mode === 'weekly') {
+      var wk2 = this.weekly(), dn2 = Object.keys(wk2.best).length, tot = weeklyLevels(wk2.w).length;
+      label = 'Weekly ' + dn2 + ' / ' + tot + (wk2.paid ? ' · all done this week' : ' · finish all ' + tot + ' for ' + WEEKLY_PRIZE + ' drops');
+      pct = dn2 / tot;
     } else {
       var n = this.streakNow();
       label = n + '-day streak' + (n >= 7 ? '. Amazing!' : '. Come back tomorrow for day ' + (n + 1));
@@ -676,12 +857,15 @@
       this.streakUp = false;
     }
     $('res-prog-label').textContent = label;
+    $('res-drops').textContent = this.gained ? '+' + this.gained + ' drops' : ''; this.gained = 0;
     $('res-prog-fill').style.transition = 'none'; $('res-prog-fill').style.width = '0';
     setTimeout(function () { $('res-prog-fill').style.transition = ''; $('res-prog-fill').style.width = Math.round(pct * 100) + '%'; }, 60);
     $('btn-res-replay').textContent = 'Retry';
     $('btn-res-share').textContent = 'Share';
     $('btn-res-share').style.display = '';
-    $('btn-res-next').textContent = this.mode === 'daily' ? 'Done' : 'Next';
+    $('btn-res-next').textContent = this.mode === 'daily' ? 'Done' : this.mode === 'weekly' ? 'Weekly' : 'Next';
+    if (this.mode === 'endless') { $('btn-res-replay').style.display = 'none'; $('btn-res-share').style.display = 'none'; }
+    else $('btn-res-replay').style.display = '';
     var starEls = document.querySelectorAll('#res-stars svg');
     starEls.forEach(function (el) { el.setAttribute('class', ''); });
     $('overlay-result').classList.remove('fail');
@@ -696,10 +880,12 @@
   Game.prototype.lose = function (why) {
     this.ended = true; this.state = 'result'; this.lastWin = false; $('stuck').classList.remove('show');
     this.clearGuide();
+    $('btn-res-replay').style.display = '';
+    if (this.mode === 'endless' && this.spend(2, 'Dead end')) return;
     this.audio.fail(); haptic(60, 90);
     if (why === 'blocked') {
       $('res-title').textContent = 'No way through';
-      $('res-sub').textContent = 'Walls now cut a cup off from the liquid it needs. Undo a tap or try again.';
+      $('res-sub').textContent = this.mode === 'endless' ? 'Walls now cut a cup off from the liquid it needs. That cost 2 spare taps.' : 'Walls now cut a cup off from the liquid it needs. Undo a tap or try again.';
     } else {
       $('res-title').textContent = 'Not enough left';
       $('res-sub').textContent = 'The drains took too much. The cups can no longer be filled.';
@@ -708,14 +894,22 @@
     $('btn-res-replay').textContent = 'Retry';
     $('btn-res-share').textContent = 'Undo';
     $('btn-res-share').style.display = this.undoStack.length ? '' : 'none';
-    $('btn-res-next').textContent = this.mode === 'daily' ? 'Home' : 'Levels';
+    $('btn-res-next').textContent = this.mode === 'level' ? 'Levels' : 'Home';
+    if (this.mode === 'endless') $('btn-res-share').style.display = 'none';
     $('overlay-result').classList.add('fail');
     this.show('overlay-result');
     $('btn-undo').classList.add('hide');
   };
 
   Game.prototype.resultNext = function () {
+    if (this.mode === 'endless') {
+      if (this.lastWin && this.run.spare >= 0) this.playEndless();
+      else if (this.lastWin) this.runOver();
+      else this.leaveRun();
+      return;
+    }
     if (this.mode === 'daily') this.startTitle();
+    else if (this.mode === 'weekly') { this.startTitle(); this.openWeekly(); }
     else if (this.lastWin) this.nextLevel();
     else this.showLevels();
   };
@@ -723,7 +917,9 @@
   Game.prototype.share = function () {
     var stars = this.lastStars || 1, text;
     var drops = ['💧', '💧💧', '💧💧💧'][stars - 1];
-    if (this.mode === 'daily') text = 'Liquid Gravity · Daily drop #' + this.def.daily + '\n' + drops + ' ' + this.taps + (this.taps === 1 ? ' tap' : ' taps') + ' (par ' + this.def.par + ')' + (this.streakNow() > 1 ? ' · ' + this.streakNow() + '-day streak' : '') + '\nCan you pour it in fewer?';
+    if (this.mode === 'endless') text = 'Liquid Gravity · Endless\n' + this.run.k + ' levels poured in a row (best ' + this.save.endless.best + ')\nHow far can you go?';
+    else if (this.mode === 'weekly') text = 'Liquid Gravity · Weekly #' + this.def.weekly.w + ' level ' + (this.def.weekly.k + 1) + '\n' + drops + ' ' + this.taps + (this.taps === 1 ? ' tap' : ' taps') + ' (par ' + this.def.par + ')\nSame levels for everyone this week. Can you beat it?';
+    else if (this.mode === 'daily') text = 'Liquid Gravity · Daily drop #' + this.def.daily + '\n' + drops + ' ' + this.taps + (this.taps === 1 ? ' tap' : ' taps') + ' (par ' + this.def.par + ')' + (this.streakNow() > 1 ? ' · ' + this.streakNow() + '-day streak' : '') + '\nCan you pour it in fewer?';
     else text = 'Liquid Gravity · Level ' + (this.levelIndex + 1) + ' "' + this.def.name + '"\n' + drops + ' ' + this.taps + (this.taps === 1 ? ' tap' : ' taps') + ' (par ' + this.def.par + ')\nTurn the world, pour the light. Can you beat it?';
     try {
       if (root.AndroidBridge && root.AndroidBridge.share) { root.AndroidBridge.share(text); return; }
@@ -732,20 +928,62 @@
     } catch (e) { }
   };
 
+  Game.prototype.openWeekly = function () {
+    var self = this, wk = this.weekly(), lv = weeklyLevels(wk.w), list = $('weekly-list'); list.innerHTML = '';
+    $('weekly-when').textContent = 'Week ' + wk.w + ' · ends in ' + this.weeklyEnds();
+    lv.forEach(function (l, k) {
+      var b = document.createElement('button'), t = wk.best[k], st = t === undefined ? 0 : (t <= l.par ? 3 : t <= l.par + 2 ? 2 : 1);
+      b.className = 'shop-row week' + (t !== undefined ? ' done' : '');
+      b.innerHTML = '<b>' + (k + 1) + '</b><span>' + (t === undefined ? 'Par ' + l.par : t + (t === 1 ? ' tap' : ' taps') + ' · par ' + l.par) + '</span><small>' +
+        [0, 1, 2].map(function (q) { return '<svg class="ic ' + (q < st ? 'gold' : 'off') + '" viewBox="0 0 24 24"><use href="#i-star"/></svg>'; }).join('') + '</small>';
+      b.onclick = function () { self.audio.click(); $('overlay-weekly').classList.remove('show'); self.playWeekly(k); };
+      list.appendChild(b);
+    });
+    $('weekly-reward').textContent = wk.paid ? 'You finished this week and earned ' + WEEKLY_PRIZE + ' drops. New levels arrive Monday.' : 'Finish all ' + lv.length + ' for ' + WEEKLY_PRIZE + ' drops, plus 5 for each level.';
+    $('overlay-skins').classList.remove('show');
+    $('overlay-weekly').classList.add('show');
+  };
+  Game.prototype.playWeekly = function (k) {
+    var lv = weeklyLevels(this.weekly().w)[k]; if (!lv) return;
+    this.mode = 'weekly'; this.state = 'play';
+    this.loadSim(lv);
+    this.show('hud'); this.updateHud(); this.toast(this.def.hint, 3800);
+  };
+  var FREEZE_PRICE = 80, FREEZE_MAX = 2;
+  Game.prototype.buyFreeze = function () {
+    var s = this.save;
+    if (s.freeze >= FREEZE_MAX) { this.audio.thud(0); this.toast('You already hold ' + FREEZE_MAX + ' freezes', 1800); return; }
+    if (s.drops < FREEZE_PRICE) { this.audio.thud(0); this.toast('You need ' + (FREEZE_PRICE - s.drops) + ' more drops', 1800); return; }
+    if (this.armed !== 'freeze') { this.armed = 'freeze'; this.audio.click(); this.openSkins(); return; }
+    s.drops -= FREEZE_PRICE; s.freeze++; this.armed = null; saveSave(s);
+    if (this.audio.unlock) this.audio.unlock(); haptic(25, 120); this.toast('Streak freeze added', 1600); this.openSkins();
+  };
   Game.prototype.openSkins = function () {
     var self = this, total = this.totalStars(), grid = $('skin-grid'); grid.innerHTML = '';
     LG.SKINS.forEach(function (sk) {
-      var b = document.createElement('button'), locked = total < sk.stars;
+      var b = document.createElement('button'), forSale = !!sk.price && !self.save.owned[sk.id], locked = forSale || total < sk.stars;
       b.className = 'skin' + (locked ? ' locked' : '') + (self.save.skin === sk.id ? ' sel' : '');
       var c1 = 'rgb(' + sk.light.map(function (v) { return Math.round(v * 255); }).join(',') + ')', c2 = 'rgb(' + sk.deep.map(function (v) { return Math.round(v * 255); }).join(',') + ')';
       b.style.setProperty('--c1', c1); b.style.setProperty('--c2', c2);
-      b.innerHTML = '<span class="blob"></span><span>' + sk.name + '</span>' + (locked ? '<small><svg class="ic gold" viewBox="0 0 24 24"><use href="#i-star"/></svg>' + sk.stars + '</small>' : '<small>' + (self.save.skin === sk.id ? 'In use' : 'Tap to use') + '</small>');
+      if (forSale && self.armed === sk.id) b.classList.add('armed');
+      b.innerHTML = '<span class="blob"></span><span>' + sk.name + '</span>' + (forSale ? '<small><svg class="ic dropc" viewBox="0 0 24 24"><use href="#i-drop"/></svg>' + (self.armed === sk.id ? 'Tap to buy · ' : '') + sk.price + '</small>' :
+        locked ? '<small><svg class="ic gold" viewBox="0 0 24 24"><use href="#i-star"/></svg>' + sk.stars + '</small>' : '<small>' + (self.save.skin === sk.id ? 'In use' : 'Tap to use') + '</small>');
       b.onclick = function () {
-        if (locked) { self.audio.thud(0); haptic(20, 60); b.classList.add('shake'); setTimeout(function () { b.classList.remove('shake'); }, 400); self.toast('Earn ' + (sk.stars - total) + ' more stars to unlock ' + sk.name, 2000); return; }
+        if (forSale) {
+          if (self.save.drops < sk.price) { self.audio.thud(0); haptic(20, 60); self.toast('You need ' + (sk.price - self.save.drops) + ' more drops for ' + sk.name, 2000); return; }
+          if (self.armed !== sk.id) { self.armed = sk.id; self.audio.click(); self.openSkins(); return; }
+          self.save.drops -= sk.price; self.save.owned[sk.id] = 1; self.armed = null; haptic(25, 120);
+        } else if (locked) { self.audio.thud(0); haptic(20, 60); b.classList.add('shake'); setTimeout(function () { b.classList.remove('shake'); }, 400); self.toast('Earn ' + (sk.stars - total) + ' more stars to unlock ' + sk.name, 2000); return; }
         self.save.skin = sk.id; saveSave(self.save); LG.setSkin(sk.id); if (self.audio.unlock) self.audio.unlock(); else self.audio.click(); self.openSkins();
       };
       grid.appendChild(b);
     });
+    $('shop-drops').textContent = this.save.drops;
+    var fz = this.save.freeze, fb = $('shop-freeze');
+    fb.className = 'shop-row' + (this.armed === 'freeze' ? ' armed' : '');
+    fb.innerHTML = '<svg class="ic frz" viewBox="0 0 24 24"><path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7"/></svg><span><b>Streak freeze</b><br>Keeps your daily streak if you miss a day. You hold ' + fz + ' of ' + FREEZE_MAX + '.</span>' +
+      '<small>' + (fz >= FREEZE_MAX ? 'Full' : (this.armed === 'freeze' ? 'Tap to buy · ' : '') + '<svg class="ic dropc" viewBox="0 0 24 24"><use href="#i-drop"/></svg>' + FREEZE_PRICE) + '</small>';
+    $('overlay-weekly').classList.remove('show');
     $('overlay-skins').classList.add('show');
   };
 
@@ -787,8 +1025,9 @@
   LG.onBack = function () {
     var g = LG.game; if (!g) return false;
     if ($('overlay-settings').classList.contains('show')) { $('overlay-settings').classList.remove('show'); return true; }
-    if ($('overlay-skins').classList.contains('show')) { $('overlay-skins').classList.remove('show'); g.startTitle(); return true; }
-    if (g.state === 'play' || g.state === 'result') { if (g.mode === 'daily') g.startTitle(); else g.showLevels(); return true; }
+    if ($('overlay-skins').classList.contains('show')) { g.armed = null; $('overlay-skins').classList.remove('show'); g.startTitle(); return true; }
+    if ($('overlay-weekly').classList.contains('show')) { $('overlay-weekly').classList.remove('show'); g.startTitle(); return true; }
+    if (g.state === 'play' || g.state === 'result') { if (g.mode === 'endless') g.leaveRun(); else if (g.mode === 'daily') g.startTitle(); else if (g.mode === 'weekly') { g.startTitle(); g.openWeekly(); } else g.showLevels(); return true; }
     if (g.state === 'levels') { g.startTitle(); return true; }
     return false;
   };

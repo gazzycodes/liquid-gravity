@@ -47,8 +47,16 @@
     { id: 'neon', name: 'Neon', stars: 30, light: [1.0, 0.45, 0.9], deep: [0.36, 0.04, 0.6], ui: '#ff6ae6' },
     { id: 'toxic', name: 'Toxic', stars: 55, light: [0.7, 1.0, 0.25], deep: [0.08, 0.38, 0.04], ui: '#b8ff40' },
     { id: 'royal', name: 'Royal', stars: 85, light: [0.62, 0.6, 1.0], deep: [0.12, 0.06, 0.6], ui: '#9b96ff' },
-    { id: 'gold', name: 'Liquid gold', stars: 120, light: [1.0, 0.92, 0.55], deep: [0.55, 0.36, 0.05], ui: '#ffe27a' }
+    { id: 'gold', name: 'Liquid gold', stars: 120, light: [1.0, 0.92, 0.55], deep: [0.55, 0.36, 0.05], ui: '#ffe27a' },
+    // bought with drops earned in play (no real money)
+    { id: 'sakura', name: 'Sakura', price: 60, light: [1.0, 0.72, 0.86], deep: [0.62, 0.12, 0.4], ui: '#ffb8dc' },
+    { id: 'arctic', name: 'Arctic', price: 120, light: [0.9, 0.98, 1.0], deep: [0.3, 0.5, 0.75], ui: '#e6f8ff' },
+    { id: 'plasma', name: 'Plasma', price: 200, light: [0.75, 0.55, 1.0], deep: [0.25, 0.02, 0.55], ui: '#c08cff' },
+    { id: 'sunset', name: 'Sunset', price: 300, light: [1.0, 0.62, 0.45], deep: [0.6, 0.1, 0.3], ui: '#ff9e73' },
+    { id: 'void', name: 'Void', price: 450, light: [0.6, 0.66, 0.78], deep: [0.03, 0.03, 0.08], ui: '#8c96b2' },
+    { id: 'aurora', name: 'Aurora', price: 600, light: [0.4, 1.0, 0.7], deep: [0.15, 0.1, 0.55], ui: '#6effb4' }
   ];
+  LG.SKINS.forEach(function (k) { k.stars = k.stars || 0; });
   LG.setSkin = function (id) {
     var sk = LG.SKINS.filter(function (k) { return k.id === id; })[0] || LG.SKINS[0];
     F.water.light = sk.light; F.water.deep = sk.deep; F.water.ui = sk.ui;
