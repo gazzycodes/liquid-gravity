@@ -23,9 +23,26 @@
   function hex(h) { return [parseInt(h.substr(1, 2), 16) / 255, parseInt(h.substr(3, 2), 16) / 255, parseInt(h.substr(5, 2), 16) / 255]; }
 
   LG.THEMES = [
-    { name: 'Tide', bgA: hex('#071433'), bgB: hex('#02040d'), accent: hex('#2fd8ff'), wall: hex('#1a2a4a'), rim: hex('#8ff0ff'), css: '#2fd8ff', chord: [146.83, 220.0, 277.18, 329.63] },
-    { name: 'Amber', bgA: hex('#1d0f2b'), bgB: hex('#05030a'), accent: hex('#ffb347'), wall: hex('#2c2140'), rim: hex('#ffd99a'), css: '#ffb347', chord: [130.81, 196.0, 246.94, 329.63] },
-    { name: 'Ember', bgA: hex('#2a0b0b'), bgB: hex('#070203'), accent: hex('#ff5a2a'), wall: hex('#2e1f22'), rim: hex('#ffb08a'), css: '#ff6a3a', chord: [110.0, 164.81, 220.0, 261.63] },
-    { name: 'Obsidian', bgA: hex('#160a2e'), bgB: hex('#03020a'), accent: hex('#c66bff'), wall: hex('#241c3a'), rim: hex('#e2b8ff'), css: '#c66bff', chord: [123.47, 185.0, 246.94, 293.66] }
+    { name: 'Tide', sub: 'Water', bgA: hex('#071433'), bgB: hex('#02040d'), accent: hex('#2fd8ff'), wall: hex('#1a2a4a'), rim: hex('#8ff0ff'), css: '#2fd8ff', chord: [146.83, 220.0, 277.18, 329.63] },
+    { name: 'Amber', sub: 'Oil floats', bgA: hex('#1d0f2b'), bgB: hex('#05030a'), accent: hex('#ffb347'), wall: hex('#2c2140'), rim: hex('#ffd99a'), css: '#ffb347', chord: [130.81, 196.0, 246.94, 329.63] },
+    { name: 'Ember', sub: 'Lava and wood', bgA: hex('#2a0b0b'), bgB: hex('#070203'), accent: hex('#ff5a2a'), wall: hex('#2e1f22'), rim: hex('#ffb08a'), css: '#ff6a3a', chord: [110.0, 164.81, 220.0, 261.63] },
+    { name: 'Frost', sub: 'Lava melts ice', bgA: hex('#0a1a2e'), bgB: hex('#02060c'), accent: hex('#9fe8ff'), wall: hex('#1c2c40'), rim: hex('#dff7ff'), css: '#9fe8ff', chord: [98.0, 146.83, 196.0, 246.94] },
+    { name: 'Obsidian', sub: 'Gates', bgA: hex('#160a2e'), bgB: hex('#03020a'), accent: hex('#c66bff'), wall: hex('#241c3a'), rim: hex('#e2b8ff'), css: '#c66bff', chord: [87.31, 130.81, 174.61, 207.65] }
   ];
+
+  // Water colours unlocked with stars (later: also sold as cosmetics)
+  LG.SKINS = [
+    { id: 'classic', name: 'Classic', stars: 0, light: [0.36, 0.86, 1.0], deep: [0.02, 0.26, 0.74], ui: '#5ee0ff' },
+    { id: 'lagoon', name: 'Lagoon', stars: 12, light: [0.4, 1.0, 0.82], deep: [0.0, 0.36, 0.42], ui: '#5effd2' },
+    { id: 'neon', name: 'Neon', stars: 30, light: [1.0, 0.45, 0.9], deep: [0.36, 0.04, 0.6], ui: '#ff6ae6' },
+    { id: 'toxic', name: 'Toxic', stars: 55, light: [0.7, 1.0, 0.25], deep: [0.08, 0.38, 0.04], ui: '#b8ff40' },
+    { id: 'royal', name: 'Royal', stars: 85, light: [0.62, 0.6, 1.0], deep: [0.12, 0.06, 0.6], ui: '#9b96ff' },
+    { id: 'gold', name: 'Liquid gold', stars: 120, light: [1.0, 0.92, 0.55], deep: [0.55, 0.36, 0.05], ui: '#ffe27a' }
+  ];
+  LG.setSkin = function (id) {
+    var sk = LG.SKINS.filter(function (k) { return k.id === id; })[0] || LG.SKINS[0];
+    F.water.light = sk.light; F.water.deep = sk.deep; F.water.ui = sk.ui;
+    LG.FLUID_COLORS_FLAT.set([].concat(F.water.light, F.water.deep), 0);
+    return sk;
+  };
 })(window);

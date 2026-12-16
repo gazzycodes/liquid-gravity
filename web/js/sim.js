@@ -10,7 +10,7 @@
   var FL = { WATER: 0, OIL: 1, LAVA: 2 };
   var FLUID_NAMES = ['water', 'oil', 'lava'];
   // Fine grid materials
-  var M = { EMPTY: 0, WALL: 1, WOOD: 2, GLASS: 3, STONE: 4, DRAIN: 5, FILLED: 8 }; // FILLED + fluid id
+  var M = { EMPTY: 0, WALL: 1, WOOD: 2, GLASS: 3, STONE: 4, DRAIN: 5, ICE: 7, FILLED: 8, GATE: 12 }; // FILLED + fluid id, GATE + cup index
   var S = 4; // fine cells per tile
 
   var FP = [
@@ -78,7 +78,8 @@
   // ---------- Level parsing ----------
   // Map chars: '#' wall, '.' empty, 'w' wood, 'g' glass, 'D' drain,
   // 'W' water, 'O' oil, 'L' lava (sources, empty space with fluid),
-  // '1'..'4' cup interior for cup index, 'S' stone.
+  // '1'..'4' cup interior for cup index, 'S' stone, 'I' ice (lava melts it into water),
+  // 'A'..'D' gate that opens when cup 1..4 is filled.
   function parseLevel(def) {
     var rows = def.map;
     var H = rows.length, W = rows[0].length;
@@ -144,7 +145,8 @@
       var c = this.tiles[ty * this.W + tx];
       var m = M.EMPTY;
       if (c === '#') m = M.WALL; else if (c === 'w') m = M.WOOD; else if (c === 'g') m = M.GLASS;
-      else if (c === 'S') m = M.STONE; else if (c === 'D') m = M.DRAIN;
+      else if (c === 'S') m = M.STONE; else if (c === 'D') m = M.DRAIN; else if (c === 'I') m = M.ICE;
+      else if (c >= 'A' && c <= 'D') m = M.GATE + (c.charCodeAt(0) - 65);
       if (c >= '1' && c <= '4') {
         var ci = c.charCodeAt(0) - 49;
         this.cupOf[ty * this.W + tx] = ci;
@@ -201,8 +203,15 @@
     for (var ty = 0; ty < this.H; ty++) for (var tx = 0; tx < this.W; tx++) {
       var c = this.tiles[ty * this.W + tx];
       if (!(c in map)) continue;
-      var type = map[c];
-      // hex lattice clipped to the tile, global alignment so tiles join seamlessly
+      this.fillTile(tx, ty, map[c]);
+    }
+    this.initialCounts = this.countTypes();
+  };
+
+  // hex lattice clipped to the tile, global alignment so tiles join seamlessly
+  Sim.prototype.fillTile = function (tx, ty, type) {
+    var s = this.cfg.spacing;
+    {
       var y0 = Math.ceil((ty) / (s * 0.866)), y1 = Math.floor((ty + 1 - 1e-4) / (s * 0.866));
       for (var j = y0; j <= y1; j++) {
         var yy = j * s * 0.866; var off = (j & 1) ? s * 0.5 : 0;
@@ -213,7 +222,6 @@
         }
       }
     }
-    this.initialCounts = this.countTypes();
   };
 
   Sim.prototype.countTypes = function () {
@@ -435,7 +443,8 @@
           // lava heats wood
           if (T[i] === FL.LAVA) {
             var mx = X[i] - nx * (Math.max(d, 0) + rad + 0.12), my = Y[i] - ny * (Math.max(d, 0) + rad + 0.12);
-            if (this.matAt(mx, my) === M.WOOD) {
+            var hm = this.matAt(mx, my);
+            if (hm === M.WOOD || hm === M.ICE) {
               var tx = Math.floor(mx), ty = Math.floor(my);
               this.heat[ty * this.W + tx] += 1;
             }
@@ -493,6 +502,11 @@
             if (this.tiles[a] === 'w' && this.burning[a] <= 0) this.heat[a] = 1e9;
           }
         }
+      } else if (this.heat[i] > 30 && this.tiles[i] === 'I') {
+        var ix = i % W, iy = (i / W) | 0;
+        this.setFine(ix, iy, M.EMPTY); this.sdfDirty = true; this.tiles[i] = '.'; this.heat[i] = 0;
+        this.fillTile(ix, iy, FL.WATER);
+        this.events.push({ type: 'melt', x: ix + 0.5, y: iy + 0.5 });
       } else if (this.heat[i] > 40 && this.tiles[i] === 'w') {
         this.burning[i] = 55; this.heat[i] = 0;
         this.events.push({ type: 'ignite', x: (i % W) + 0.5, y: ((i / W) | 0) + 0.5 });
@@ -549,6 +563,13 @@
     }
     this.sdfDirty = true;
     this.events.push({ type: 'seal', cup: cup.id, x: cup.cx, y: cup.cy, fluid: fluid });
+    var gch = String.fromCharCode(65 + cup.id), opened = 0, gx = 0, gy = 0;
+    for (var t = 0; t < this.W * this.H; t++) if (this.tiles[t] === gch) {
+      var ax = t % this.W, ay = (t / this.W) | 0;
+      this.setFine(ax, ay, M.EMPTY); this.tiles[t] = '.'; opened++; gx += ax + 0.5; gy += ay + 0.5;
+      this.events.push({ type: 'gatebit', x: ax + 0.5, y: ay + 0.5, cup: cup.id });
+    }
+    if (opened) this.events.push({ type: 'gate', cup: cup.id, x: gx / opened, y: gy / opened });
   };
 
   Sim.prototype.allSealed = function () {
@@ -559,7 +580,10 @@
 
   // true when the remaining liquid can no longer fill the open cups
   Sim.prototype.impossible = function () {
-    var counts = this.countTypes(), total = counts[0] + counts[1] + counts[2];
+    var counts = this.countTypes();
+    var ice = 0; for (var q = 0; q < this.W * this.H; q++) if (this.tiles[q] === 'I') ice++;
+    counts[0] += Math.round(ice * this.ppt);
+    var total = counts[0] + counts[1] + counts[2];
     var needT = [0, 0, 0], needAny = 0;
     for (var c = 0; c < this.cups.length; c++) {
       var cup = this.cups[c]; if (cup.sealed) continue;

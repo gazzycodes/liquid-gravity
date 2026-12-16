@@ -20,7 +20,26 @@
     if (s.music === undefined) s.music = true;
     if (s.haptics === undefined) s.haptics = true;
     s.unlocked = s.unlocked || 1;
+    s.streak = s.streak || { n: 0, last: 0 };
+    s.skin = s.skin || 'classic';
+    migrateOrder(s);
     return s;
+  }
+  // Progress is stored by level position. When the level list changes between builds,
+  // move stars and best taps to the same level by name and keep the same levels open.
+  var BUILD5_ORDER = ['First Pour', 'Under the Shelf', 'Mind the Drain', 'Two Cups', 'Oil Floats', 'Layers', 'Two Fluids', 'Hot Cup', 'Fire Gate', 'Ember Run', 'Lava Lake', 'Four Elements'];
+  function migrateOrder(s) {
+    var now = LG.LEVELS.map(function (l) { return l.name; });
+    var old = s.order || BUILD5_ORDER;
+    if (old.join('|') === now.join('|')) { s.order = now; return; }
+    var best = {}, stars = {}, open = 1;
+    old.forEach(function (name, i) {
+      var j = now.indexOf(name); if (j < 0) return;
+      if (s.best[i] !== undefined) best[j] = s.best[i];
+      if (s.stars[i] !== undefined) stars[j] = s.stars[i];
+      if (i < s.unlocked) open = Math.max(open, j + 1);
+    });
+    s.best = best; s.stars = stars; s.unlocked = open; s.order = now;
   }
   function saveSave(s) { try { localStorage.setItem(SAVE_KEY, JSON.stringify(s)); } catch (e) { } }
 
@@ -83,6 +102,7 @@
     this.save = loadSave();
     this.canvas = $('gl'); this.hud = $('hud2d'); this.hctx = this.hud.getContext('2d');
     this.audio = new LG.Audio(); this.audio.enabled = this.save.sound; this.audio.music = this.save.music;
+    LG.setSkin(this.save.skin);
     this.fx = new LG.FX();
     try { this.renderer = new LG.Renderer(this.canvas); }
     catch (e) { this.fatal(e.message); return; }
@@ -139,6 +159,7 @@
     this.fx.clear();
     this.view.angle = this.view.target = 0; this.view.vel = 0; this.view.pulse = 0;
     this.taps = 0; this.ended = false; this.failT = 0; this.winT = 0; this.acc = 0;
+    this.undoStack = [];
     this.cupSteps = this.sim.cups.map(function () { return 0; });
     this.renderer.theme = LG.THEMES[def.chapter || 0];
     this.layout();
@@ -146,7 +167,7 @@
   };
 
   Game.prototype.show = function (id) {
-    ['screen-title', 'screen-levels', 'hud', 'overlay-result', 'overlay-settings'].forEach(function (s) {
+    ['screen-title', 'screen-levels', 'hud', 'overlay-result', 'overlay-settings', 'overlay-skins'].forEach(function (s) {
       $(s).classList.toggle('show', s === id || (id === 'overlay-result' && s === 'hud'));
     });
     document.body.classList.toggle('playing', id === 'hud');
@@ -157,35 +178,77 @@
     this.loadSim(TITLE_LEVEL);
     this.titleT = 0;
     this.show('screen-title');
-    var total = 0; for (var k in this.save.stars) total += this.save.stars[k];
+    var total = this.totalStars();
     $('title-stars').textContent = total + ' / ' + LG.LEVELS.length * 3;
-    var dn = dayIndex();
-    $('daily-sub').textContent = this.save.daily[dn] ? 'Done in ' + this.save.daily[dn] + ' taps' : 'New level today';
+    var dn = dayIndex(), st = this.streakNow();
+    $('title-streak').textContent = st; $('streak-pill').classList.toggle('cold', !this.save.daily[dn]);
+    $('daily-sub').textContent = this.save.daily[dn] ? 'Done in ' + this.save.daily[dn] + ' taps · next ' + this.untilTomorrow() : (st ? 'Keep your ' + st + '-day streak' : 'New level today');
+    var next = Math.min(this.save.unlocked, LG.LEVELS.length) - 1;
+    $('play-sub').textContent = 'Level ' + (next + 1) + ' · ' + LG.THEMES[LG.LEVELS[next].chapter].name;
+    var worldsOpen = LG.THEMES.filter(function (th, ci) { var f = LG.LEVELS.findIndex(function (l) { return l.chapter === ci; }); return f >= 0 && f < this.save.unlocked; }, this).length;
+    $('worlds-sub').textContent = worldsOpen + ' of ' + LG.THEMES.length + ' worlds open';
+  };
+
+  Game.prototype.totalStars = function () { var t = 0; for (var k in this.save.stars) t += this.save.stars[k]; return t; };
+  Game.prototype.streakNow = function () { var s = this.save.streak, dn = dayIndex(); return s.last >= dn - 1 ? s.n : 0; };
+  Game.prototype.untilTomorrow = function () {
+    var d = new Date(), m = 24 * 60 - (d.getHours() * 60 + d.getMinutes());
+    return Math.floor(m / 60) + 'h ' + (m % 60) + 'm';
   };
 
   Game.prototype.showLevels = function () {
     this.state = 'levels';
     if (!this.sim || this.def !== TITLE_LEVEL) this.loadSim(TITLE_LEVEL);
     this.show('screen-levels');
+    $('levels-stars').textContent = this.totalStars() + ' / ' + LG.LEVELS.length * 3;
     var wrap = $('level-grid'); wrap.innerHTML = '';
-    var self = this;
+    var self = this, scrollTo = null, cur = Math.min(this.save.unlocked, LG.LEVELS.length) - 1;
+    var STAR = '<svg viewBox="0 0 24 24"><use href="#i-star"/></svg>';
     LG.THEMES.forEach(function (th, ci) {
       var lv = LG.LEVELS.map(function (l, i) { return { l: l, i: i }; }).filter(function (o) { return o.l.chapter === ci; });
       if (!lv.length) return;
-      var sec = document.createElement('div'); sec.className = 'chapter'; sec.style.setProperty('--accent', th.css);
-      var h = document.createElement('h3'); h.textContent = th.name; sec.appendChild(h);
-      var grid = document.createElement('div'); grid.className = 'grid';
-      lv.forEach(function (o) {
-        var b = document.createElement('button'); b.className = 'lvl';
-        var locked = o.i + 1 > self.save.unlocked;
-        if (locked) b.classList.add('locked');
-        var st = self.save.stars[o.i] || 0;
-        b.innerHTML = '<span class="num">' + (o.i + 1) + '</span><span class="st">' + [0, 1, 2].map(function (k) { return '<i class="' + (k < st ? 'on' : '') + '"></i>'; }).join('') + '</span>';
-        b.onclick = function () { if (locked) { self.audio.thud(0); haptic(20, 60); b.classList.add('shake'); setTimeout(function () { b.classList.remove('shake'); }, 400); return; } self.audio.click(); self.playLevel(o.i); };
-        grid.appendChild(b);
+      var got = 0; lv.forEach(function (o) { got += self.save.stars[o.i] || 0; });
+      var locked = lv[0].i + 1 > self.save.unlocked;
+      var sec = document.createElement('div'); sec.className = 'world' + (locked ? ' locked' : ''); sec.style.setProperty('--accent', th.css);
+      sec.innerHTML = '<div class="world-head"><div><div class="num">World ' + (ci + 1) + '</div><h3>' + th.name + '</h3><div class="sub">' + th.sub + '</div></div>' +
+        '<div class="world-stars"><svg class="ic gold" viewBox="0 0 24 24"><use href="#i-star"/></svg>' + got + ' / ' + lv.length * 3 + '</div></div>' +
+        '<div class="world-bar"><i style="width:' + Math.round(100 * got / (lv.length * 3)) + '%"></i></div>' +
+        '<div class="gate-note">Finish ' + (ci ? LG.THEMES[ci - 1].name : '') + ' to open this world</div>';
+      var path = document.createElement('div'); path.className = 'path';
+      var cols = 4, rows = Math.ceil(lv.length / cols), rowH = 82;
+      path.style.height = (rows * rowH + 20) + 'px';
+      var pts = lv.map(function (o, k) {
+        var r = Math.floor(k / cols), c = k % cols; if (r & 1) c = cols - 1 - c;
+        return [12 + c * (76 / (cols - 1)), 44 + r * rowH + (c & 1 ? 10 : -6)];
       });
-      sec.appendChild(grid); wrap.appendChild(sec);
+      var d = '', dDone = '';
+      pts.forEach(function (p, k) {
+        if (!k) return; var q = pts[k - 1];
+        var seg = 'M' + q[0] + ' ' + q[1] + ' C' + (q[0] + p[0]) / 2 + ' ' + q[1] + ' ' + (q[0] + p[0]) / 2 + ' ' + p[1] + ' ' + p[0] + ' ' + p[1] + ' ';
+        if (q[0] === p[0] || Math.abs(q[1] - p[1]) > 40) seg = 'M' + q[0] + ' ' + q[1] + ' C' + (q[0] + (q[0] > 50 ? 14 : -14)) + ' ' + q[1] + ' ' + (p[0] + (p[0] > 50 ? 14 : -14)) + ' ' + p[1] + ' ' + p[0] + ' ' + p[1] + ' ';
+        if (lv[k].i < self.save.unlocked) dDone += seg; else d += seg;
+      });
+      // x in percent, y in px: draw in a viewBox stretched horizontally
+      var h = rows * rowH + 20;
+      path.innerHTML = '<svg class="line" viewBox="0 0 100 ' + h + '" preserveAspectRatio="none"><path d="' + d + '" vector-effect="non-scaling-stroke"/><path class="done" d="' + dDone + '" vector-effect="non-scaling-stroke"/></svg>';
+      lv.forEach(function (o, k) {
+        var b = document.createElement('button'); b.className = 'node';
+        var lk = o.i + 1 > self.save.unlocked, st = self.save.stars[o.i] || 0;
+        if (lk) b.classList.add('locked'); else if (st) b.classList.add('done');
+        if (o.i === cur && !lk) { b.classList.add('current'); scrollTo = sec; }
+        b.style.left = pts[k][0] + '%'; b.style.top = pts[k][1] + 'px';
+        b.style.setProperty('--fill', (st ? 30 + st * 22 : 0) + '%');
+        b.innerHTML = '<span class="liq"></span>' + (lk ? '<svg class="lock" viewBox="0 0 24 24"><use href="#i-lock"/></svg>' : '<span class="n">' + (o.i + 1) + '</span>') +
+          '<span class="st">' + [0, 1, 2].map(function (q) { return STAR.replace('<svg', '<svg class="' + (q < st ? 'on' : '') + '"'); }).join('') + '</span>';
+        b.onclick = function () {
+          if (lk) { self.audio.thud(0); haptic(20, 60); b.classList.add('shake'); setTimeout(function () { b.classList.remove('shake'); }, 400); return; }
+          self.audio.click(); self.playLevel(o.i);
+        };
+        path.appendChild(b);
+      });
+      sec.appendChild(path); wrap.appendChild(sec);
     });
+    if (scrollTo) setTimeout(function () { wrap.scrollTop = Math.max(0, scrollTo.offsetTop - 20); }, 30);
   };
 
   Game.prototype.playLevel = function (i) {
@@ -220,8 +283,11 @@
   Game.prototype.updateHud = function () {
     $('hud-title').textContent = this.mode === 'daily' ? this.def.name : (this.levelIndex + 1) + ' · ' + this.def.name;
     $('hud-taps').textContent = this.taps;
-    $('hud-par').textContent = 'par ' + (this.def.par || '?');
-    $('hud-taps').classList.toggle('over', this.def.par && this.taps > this.def.par);
+    var par = this.def.par || 0, html = '';
+    for (var p = 0; p < Math.max(par, this.taps); p++) html += '<i class="' + (p < this.taps ? (p < par ? 'used' : 'over') : '') + '"></i>';
+    $('hud-pips').innerHTML = html + '<b>PAR ' + (par || '?') + '</b>';
+    $('hud-taps').classList.toggle('over', par && this.taps > par);
+    $('btn-undo').classList.toggle('hide', !this.undoStack || !this.undoStack.length || this.state !== 'play');
     document.documentElement.style.setProperty('--accent', this.renderer.theme.css);
   };
 
@@ -249,6 +315,7 @@
       if (e.key === 'ArrowLeft' || e.key === 'a') self.turn(-1);
       if (e.key === 'ArrowRight' || e.key === 'd') self.turn(1);
       if (e.key === 'r') self.restart();
+      if (e.key === 'z' || e.key === 'u') self.undo();
     });
 
     $('btn-play').onclick = function () { self.audio.click(); var i = Math.min(self.save.unlocked, LG.LEVELS.length) - 1; self.playLevel(i); };
@@ -257,9 +324,12 @@
     $('btn-levels-back').onclick = function () { self.audio.click(); self.startTitle(); };
     $('btn-hud-back').onclick = function () { self.audio.click(); if (self.mode === 'daily') self.startTitle(); else self.showLevels(); };
     $('btn-hud-restart').onclick = function () { self.audio.click(); self.restart(); };
-    $('btn-res-next').onclick = function () { self.audio.click(); if (self.mode === 'daily') self.startTitle(); else self.nextLevel(); };
+    $('btn-res-next').onclick = function () { self.audio.click(); self.resultNext(); };
     $('btn-res-replay').onclick = function () { self.audio.click(); self.restart(); };
-    $('btn-res-share').onclick = function () { self.audio.click(); self.share(); };
+    $('btn-res-share').onclick = function () { self.audio.click(); if (self.lastWin) self.share(); else self.undo(); };
+    $('btn-undo').onclick = function () { self.undo(); };
+    $('btn-skins').onclick = function () { self.audio.click(); self.openSkins(); };
+    $('btn-skins-close').onclick = function () { self.audio.click(); $('overlay-skins').classList.remove('show'); self.startTitle(); };
     $('btn-settings').onclick = function () { self.audio.click(); self.openSettings(); };
     $('btn-settings-close').onclick = function () { self.audio.click(); $('overlay-settings').classList.remove('show'); };
     [['set-sound', 'sound'], ['set-music', 'music'], ['set-haptics', 'haptics']].forEach(function (p) {
@@ -281,6 +351,8 @@
   };
 
   Game.prototype.turn = function (dir, sx, sy) {
+    this.undoStack.push({ sim: this.sim.clone(), target: this.view.target, angle: this.view.angle, taps: this.taps, steps: this.cupSteps.slice() });
+    if (this.undoStack.length > 8) this.undoStack.shift();
     this.view.target += dir * HALF_PI;
     this.view.vel += dir * 1.5;
     this.view.pulse = 1;
@@ -290,6 +362,16 @@
     this.audio.whoosh(dir);
     haptic(14, 110);
     if (this.def.par && this.taps === this.def.par + 1) $('hud-taps').classList.add('bump');
+  };
+
+  Game.prototype.undo = function () {
+    if (!this.undoStack.length || (this.state !== 'play' && this.state !== 'result')) return;
+    var u = this.undoStack.pop();
+    this.sim = u.sim; this.taps = u.taps; this.cupSteps = u.steps;
+    this.view.target = u.target; this.view.vel = (u.angle - this.view.angle) * 2; this.view.pulse = 1;
+    this.ended = false; this.failT = 0; this.winT = 0; this.state = 'play';
+    this.fx.clear(); this.show('hud'); this.updateHud();
+    this.audio.undo ? this.audio.undo() : this.audio.whoosh(-1); haptic(18, 90);
   };
 
   // ---------- main loop ----------
@@ -323,8 +405,15 @@
     var gx = Math.sin(v.angle), gy = Math.cos(v.angle);
     this.fx.update(dt, gx, gy);
     if (this.state === 'play' || this.state === 'result') this.checkEnd(dt);
-    this.renderer.render(sim, v, this.fx, this.time, dt);
+    if (this.state !== 'levels') this.renderer.render(sim, v, this.fx, this.time, dt);
     this.drawHud2d();
+    // pouring sound follows how much liquid is moving fast
+    if (this.audio.flow && (this.frameNo = (this.frameNo || 0) + 1) % 3 === 0) {
+      var fast = 0, cx = 0, n = Math.min(sim.n, 1500), ft = [0, 0, 0];
+      for (var q = 0; q < n; q++) { var sp = sim.vx[q] * sim.vx[q] + sim.vy[q] * sim.vy[q]; if (sp > 0.0016) { fast++; cx += sim.x[q]; ft[sim.t[q]]++; } }
+      var amt = this.state === 'play' || this.state === 'result' ? Math.min(1, fast / 260) : 0;
+      this.audio.flow(amt, fast ? clamp((cx / fast) / sim.W * 2 - 1, -1, 1) * 0.6 : 0, ft[2] > ft[0] && ft[2] > ft[1] ? 2 : (ft[1] > ft[0] ? 1 : 0));
+    }
   };
 
   Game.prototype.trackPerf = function (dt) {
@@ -382,6 +471,22 @@
           for (k = 0; k < 10; k++) fx.spawn({ x: e.x, y: e.y, vx: (Math.random() - 0.5) * 6, vy: (Math.random() - 0.5) * 6, life: 0.7, size: 0.04, color: [1, 0.6, 0.2], alpha: 1.5, grav: 10, drag: 1.5, kind: 1 });
           this.audio.thud(this.screenPan(e.x, e.y)); haptic(30, 140);
           break;
+        case 'melt':
+          for (k = 0; k < 10; k++) fx.spawn({ x: e.x + (Math.random() - 0.5) * 0.9, y: e.y + (Math.random() - 0.5) * 0.9, vx: (Math.random() - 0.5) * 3, vy: (Math.random() - 0.5) * 3, life: 0.7 + Math.random() * 0.5, size: 0.06 + Math.random() * 0.06, color: [0.85, 0.97, 1.0], alpha: 1.2, grav: 6, drag: 1.5, kind: 4 });
+          fx.spawn({ x: e.x, y: e.y, vx: -gxw, vy: -gyw, life: 1.2, size: 0.4, grow: 0.6, color: [0.75, 0.85, 0.95], alpha: 0.5, drag: 1, kind: 2 });
+          if (this.audio.iceMelt) this.audio.iceMelt(this.screenPan(e.x, e.y)); else this.audio.sizzle(this.screenPan(e.x, e.y));
+          haptic(16, 90);
+          break;
+        case 'gatebit':
+          var gcol = LG.cupColor((sim.cups[e.cup] || {}).fluid);
+          for (k = 0; k < 6; k++) fx.spawn({ x: e.x + (Math.random() - 0.5) * 0.8, y: e.y + (Math.random() - 0.5) * 0.8, vx: (Math.random() - 0.5) * 4, vy: (Math.random() - 0.5) * 4, life: 0.8, size: 0.08 + Math.random() * 0.08, color: gcol, alpha: 1.4, drag: 2, kind: 4 });
+          break;
+        case 'gate':
+          if (this.audio.gateOpen) this.audio.gateOpen(this.screenPan(e.x, e.y));
+          hapticPattern([0, 20, 40, 60], [0, 120, 0, 200]);
+          var gp = this.renderer.worldToScreen(this.view, e.x, e.y);
+          this.renderer.addWave(gp[0] / this.renderer.w, 1 - gp[1] / this.renderer.h, 0.9);
+          break;
         case 'absorb':
           fx.spawn({ x: e.x, y: e.y, vx: (Math.random() - 0.5) * 2, vy: (Math.random() - 0.5) * 2, life: 0.8, size: 0.14, color: cols[e.fluid], alpha: 1.2, drag: 2, kind: 4 });
           break;
@@ -429,15 +534,20 @@
 
   Game.prototype.win = function () {
     this.ended = true; this.state = 'result';
-    var stars = this.starsFor(this.taps), self = this, i = this.levelIndex;
+    var stars = this.starsFor(this.taps), self = this, i = this.levelIndex, newBest = false;
+    var prevUnlocked = this.save.unlocked;
     if (this.mode === 'level') {
       var prev = this.save.best[i];
+      newBest = prev !== undefined && this.taps < prev;
       if (prev === undefined || this.taps < prev) this.save.best[i] = this.taps;
       this.save.stars[i] = Math.max(this.save.stars[i] || 0, stars);
       this.save.unlocked = Math.max(this.save.unlocked, i + 2);
     } else if (this.mode === 'daily') {
       var dn = this.def.daily;
+      newBest = !!this.save.daily[dn] && this.taps < this.save.daily[dn];
       if (!this.save.daily[dn] || this.taps < this.save.daily[dn]) this.save.daily[dn] = this.taps;
+      var sk = this.save.streak;
+      if (sk.last !== dn) { sk.n = sk.last === dn - 1 ? sk.n + 1 : 1; sk.last = dn; this.streakUp = true; }
     }
     saveSave(this.save);
     this.audio.win();
@@ -445,43 +555,92 @@
     var titles = ['Poured!', 'Nice flow!', 'Perfect pour!'];
     $('res-title').textContent = titles[stars - 1];
     $('res-sub').textContent = this.taps + (this.taps === 1 ? ' tap' : ' taps') + ' · par ' + (this.def.par || '?');
-    $('res-best').textContent = this.mode === 'level' ? 'Best: ' + this.save.best[i] : 'Daily drop #' + this.def.daily;
-    $('btn-res-share').style.display = this.mode === 'daily' ? '' : 'none';
+    $('res-badge').className = 'badge' + (newBest ? ' show' : '');
+    $('res-badge').textContent = 'New best';
+    // progress: world stars for levels, streak for the daily
+    var label = '', pct = 0;
+    if (this.mode === 'level') {
+      var ch = this.def.chapter, got = 0, max = 0;
+      LG.LEVELS.forEach(function (l, k) { if (l.chapter === ch) { max += 3; got += self.save.stars[k] || 0; } });
+      label = LG.THEMES[ch].name + ' stars ' + got + ' / ' + max;
+      pct = got / max;
+      var nextSkin = LG.SKINS.filter(function (k) { return k.stars > self.totalStars(); })[0];
+      if (nextSkin) label += ' · ' + (nextSkin.stars - this.totalStars()) + ' more for ' + nextSkin.name;
+      var nl = LG.LEVELS[i + 1];
+      if (nl && nl.chapter !== ch && i + 2 > prevUnlocked) { this.toast('New world open: ' + LG.THEMES[nl.chapter].name, 2600); if (this.audio.unlock) this.audio.unlock(); }
+    } else {
+      var n = this.streakNow();
+      label = n + '-day streak' + (n >= 7 ? '. Amazing!' : '. Come back tomorrow for day ' + (n + 1));
+      pct = Math.min(1, n / 7);
+      if (this.streakUp && this.audio.streak) setTimeout(function () { self.audio.streak(); }, 1300);
+      this.streakUp = false;
+    }
+    $('res-prog-label').textContent = label;
+    $('res-prog-fill').style.transition = 'none'; $('res-prog-fill').style.width = '0';
+    setTimeout(function () { $('res-prog-fill').style.transition = ''; $('res-prog-fill').style.width = Math.round(pct * 100) + '%'; }, 60);
+    $('btn-res-replay').textContent = 'Retry';
+    $('btn-res-share').textContent = 'Share';
+    $('btn-res-share').style.display = '';
     $('btn-res-next').textContent = this.mode === 'daily' ? 'Done' : 'Next';
-    var starEls = document.querySelectorAll('#res-stars i');
-    starEls.forEach(function (el) { el.className = ''; });
+    var starEls = document.querySelectorAll('#res-stars svg');
+    starEls.forEach(function (el) { el.setAttribute('class', ''); });
     $('overlay-result').classList.remove('fail');
     this.show('overlay-result');
+    $('btn-undo').classList.add('hide');
     for (var s = 0; s < 3; s++) (function (s) {
-      setTimeout(function () { if (s < stars) { starEls[s].className = 'on'; self.audio.star(s); haptic(20, 120 + s * 50); } }, 450 + s * 260);
+      setTimeout(function () { if (s < stars) { starEls[s].setAttribute('class', 'on'); self.audio.star(s); haptic(20, 120 + s * 50); } }, 450 + s * 260);
     })(s);
-    this.lastStars = stars;
+    this.lastStars = stars; this.lastWin = true;
   };
 
   Game.prototype.lose = function () {
-    this.ended = true; this.state = 'result';
+    this.ended = true; this.state = 'result'; this.lastWin = false;
     this.audio.fail(); haptic(60, 90);
     $('res-title').textContent = 'Not enough left';
     $('res-sub').textContent = 'The cups can no longer be filled.';
-    $('res-best').textContent = '';
-    $('btn-res-share').style.display = 'none';
-    $('btn-res-next').textContent = this.mode === 'daily' ? 'Done' : 'Levels';
-    document.querySelectorAll('#res-stars i').forEach(function (el) { el.className = 'off'; });
+    $('res-badge').className = 'badge';
+    $('btn-res-replay').textContent = 'Retry';
+    $('btn-res-share').textContent = 'Undo';
+    $('btn-res-share').style.display = this.undoStack.length ? '' : 'none';
+    $('btn-res-next').textContent = this.mode === 'daily' ? 'Home' : 'Levels';
     $('overlay-result').classList.add('fail');
     this.show('overlay-result');
-    var self = this;
-    $('btn-res-next').onclick = function () { self.audio.click(); $('btn-res-next').onclick = function () { self.audio.click(); if (self.mode === 'daily') self.startTitle(); else self.nextLevel(); }; if (self.mode === 'daily') self.startTitle(); else self.showLevels(); };
+    $('btn-undo').classList.add('hide');
+  };
+
+  Game.prototype.resultNext = function () {
+    if (this.mode === 'daily') this.startTitle();
+    else if (this.lastWin) this.nextLevel();
+    else this.showLevels();
   };
 
   Game.prototype.share = function () {
-    var n = this.def.daily, stars = this.lastStars || 1;
+    var stars = this.lastStars || 1, text;
     var drops = ['💧', '💧💧', '💧💧💧'][stars - 1];
-    var text = 'Liquid Gravity · Daily drop #' + n + '\n' + drops + ' ' + this.taps + (this.taps === 1 ? ' tap' : ' taps') + ' (par ' + this.def.par + ')\nCan you pour it in fewer?';
+    if (this.mode === 'daily') text = 'Liquid Gravity · Daily drop #' + this.def.daily + '\n' + drops + ' ' + this.taps + (this.taps === 1 ? ' tap' : ' taps') + ' (par ' + this.def.par + ')' + (this.streakNow() > 1 ? ' · ' + this.streakNow() + '-day streak' : '') + '\nCan you pour it in fewer?';
+    else text = 'Liquid Gravity · Level ' + (this.levelIndex + 1) + ' "' + this.def.name + '"\n' + drops + ' ' + this.taps + (this.taps === 1 ? ' tap' : ' taps') + ' (par ' + this.def.par + ')\nTurn the world, pour the light. Can you beat it?';
     try {
       if (root.AndroidBridge && root.AndroidBridge.share) { root.AndroidBridge.share(text); return; }
       if (navigator.share) { navigator.share({ text: text }); return; }
       navigator.clipboard.writeText(text); this.toast('Copied to clipboard', 1500);
     } catch (e) { }
+  };
+
+  Game.prototype.openSkins = function () {
+    var self = this, total = this.totalStars(), grid = $('skin-grid'); grid.innerHTML = '';
+    LG.SKINS.forEach(function (sk) {
+      var b = document.createElement('button'), locked = total < sk.stars;
+      b.className = 'skin' + (locked ? ' locked' : '') + (self.save.skin === sk.id ? ' sel' : '');
+      var c1 = 'rgb(' + sk.light.map(function (v) { return Math.round(v * 255); }).join(',') + ')', c2 = 'rgb(' + sk.deep.map(function (v) { return Math.round(v * 255); }).join(',') + ')';
+      b.style.setProperty('--c1', c1); b.style.setProperty('--c2', c2);
+      b.innerHTML = '<span class="blob"></span><span>' + sk.name + '</span>' + (locked ? '<small><svg class="ic gold" viewBox="0 0 24 24"><use href="#i-star"/></svg>' + sk.stars + '</small>' : '<small>' + (self.save.skin === sk.id ? 'In use' : 'Tap to use') + '</small>');
+      b.onclick = function () {
+        if (locked) { self.audio.thud(0); haptic(20, 60); b.classList.add('shake'); setTimeout(function () { b.classList.remove('shake'); }, 400); self.toast('Earn ' + (sk.stars - total) + ' more stars to unlock ' + sk.name, 2000); return; }
+        self.save.skin = sk.id; saveSave(self.save); LG.setSkin(sk.id); if (self.audio.unlock) self.audio.unlock(); else self.audio.click(); self.openSkins();
+      };
+      grid.appendChild(b);
+    });
+    $('overlay-skins').classList.add('show');
   };
 
   // ---------- in-world HUD (cup rings, tap hints) ----------
@@ -522,6 +681,7 @@
   LG.onBack = function () {
     var g = LG.game; if (!g) return false;
     if ($('overlay-settings').classList.contains('show')) { $('overlay-settings').classList.remove('show'); return true; }
+    if ($('overlay-skins').classList.contains('show')) { $('overlay-skins').classList.remove('show'); g.startTitle(); return true; }
     if (g.state === 'play' || g.state === 'result') { if (g.mode === 'daily') g.startTitle(); else g.showLevels(); return true; }
     if (g.state === 'levels') { g.startTitle(); return true; }
     return false;

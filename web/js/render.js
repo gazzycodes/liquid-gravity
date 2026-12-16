@@ -104,6 +104,19 @@
     '     float sp = vnoise(w*14.);\n' +
     '     base = mix(vec3(0.16,0.15,0.18), vec3(0.34,0.32,0.36), sp) * (0.8+0.4*grainN);\n' +
     '     rimCol = vec3(0.75,0.7,0.8); rimAmt = 0.45; gloss = 0.3;\n' +
+    '   } else if(mat==7){ // ice: frosted, cracked, glows warm as lava melts it\n' +
+    '     vec2 tc = (floor(w)+0.5)/u_lvl; float heat = texture(u_heat, tc).r;\n' +
+    '     float fr = fbm(w*5.); float cr = smoothstep(0.03,0.0,abs(vnoise(w*3.3)-0.5))*0.8;\n' +
+    '     base = mix(vec3(0.55,0.78,0.95), vec3(0.85,0.95,1.0), fr) * 0.55 + bg*0.25 + cr*vec3(0.9,1.,1.);\n' +
+    '     base = mix(base, vec3(0.75,0.9,1.0), smoothstep(0.08,0.,depth)*0.5);\n' +
+    '     base += vec3(1.0,0.5,0.2)*heat*0.9; emis = max(emis, 0.25 + heat*0.6);\n' +
+    '     rimCol = vec3(0.85,0.98,1.0); rimAmt = 1.3; gloss = 1.0;\n' +
+    '   } else if(mat>=12){ // gate: energy barrier in the colour of the cup that opens it\n' +
+    '     int gi = mat-12; vec3 gc = gi==0?u_cupCol[0].rgb:(gi==1?u_cupCol[1].rgb:(gi==2?u_cupCol[2].rgb:u_cupCol[3].rgb));\n' +
+    '     float bars = 0.5+0.5*sin((w.x-w.y)*9.+u_time*5.);\n' +
+    '     float flick = 0.75+0.25*sin(u_time*13.+w.x*3.);\n' +
+    '     base = gc*(0.25+0.55*bars*flick) + vec3(0.04);\n' +
+    '     rimCol = gc*1.4+0.2; rimAmt = 1.6; gloss = 0.6; emis = max(emis, 0.55*flick);\n' +
     '   } else if(mat>=8){ // sealed cup, filled with liquid\n' +
     '     int f = mat-8; vec3 lc = f==0?u_fc[0]:(f==1?u_fc[2]:u_fc[4]); vec3 dc = f==0?u_fc[1]:(f==1?u_fc[3]:u_fc[5]);\n' +
     '     float wv = fbm(w*2.+vec2(u_time*0.4,0.));\n' +
@@ -124,7 +137,7 @@
     '   float aa = fwidth(d)*1.2 + 1e-4;\n' +
     '   float inside = smoothstep(aa, -aa, d);\n' +
     '   col = mix(col, wc, inside);\n' +
-    '   if(mat!=3 && mat<8) emis *= inside;\n' +
+    '   if(mat!=3 && mat!=7 && mat<8) emis *= inside;\n' +
     ' }\n' +
     ' // ------- liquid -------\n' +
     ' vec2 fuv = v_uv;\n' +

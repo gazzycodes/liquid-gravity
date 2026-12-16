@@ -15,8 +15,9 @@ A physics puzzle game for Android. Every tap turns gravity a quarter turn for th
 
 - Tap the **right** half of the screen to turn the world clockwise, the **left** half to turn it anticlockwise.
 - Fill every glowing cup with its liquid. A cup seals itself when it is full.
-- Finish in par taps or fewer for three stars.
-- **Daily drop**: one shared level a day, the same for everyone. Beat the par and share your tap count.
+- Finish in par taps or fewer for three stars. Made a wrong turn? **Undo** takes back the last tap.
+- **Daily drop**: one shared level a day, the same for everyone. Beat the par and share your tap count. Play it on days in a row to build a streak.
+- Stars unlock new liquid colours under the palette button on the title screen.
 
 The liquids follow simple rules:
 
@@ -26,16 +27,17 @@ The liquids follow simple rules:
 | Oil | Lighter than water, so it floats on top. Burns in lava. |
 | Lava | Slow and thick. Sets wood on fire. |
 
-Purple drains swallow anything that touches them. Wood burns away when lava touches it, and fire spreads along the plank. Stone made from water and lava becomes a new wall.
+Purple drains swallow anything that touches them. Wood burns away when lava touches it, and fire spreads along the plank. Stone made from water and lava becomes a new wall. Ice is a wall until lava touches it, then it melts into water. A gate is a glowing wall in a cup's colour, and it opens when that cup is full.
 
 ## Worlds
 
-| World | Levels | Teaches |
-| --- | --- | --- |
-| Tide | 1 to 4 | Turning, routing, drains, two cups |
-| Amber | 5 to 7 | Oil floats, layering, two liquids |
-| Ember | 8 to 10 | Lava, burning wood, keeping oil and lava apart |
-| Obsidian | 11 to 12 | Everything together |
+| World | Teaches |
+| --- | --- |
+| Tide | Turning, routing, drains, two cups |
+| Amber | Oil floats, layering, two liquids |
+| Ember | Lava, burning wood, keeping oil and lava apart |
+| Frost | Ice, and melting it with lava |
+| Obsidian | Gates, and everything together |
 
 Every level's par comes from the solver in `tools/solve.js`, which tries every tap sequence and lets the liquid settle after each tap.
 
@@ -44,8 +46,8 @@ Every level's par comes from the solver in `tools/solve.js`, which tries every t
 - `web/` is the whole game: plain JavaScript and WebGL 2, no framework.
   - `js/sim.js`: particle fluid (double density relaxation) with per-liquid weight, thickness and friction, reactions, burning wood, drains and cups.
   - `js/render.js`: liquid drawn as soft particles into a float buffer, then a composite pass with refraction, caustics, glow, a bevelled glass and stone maze, bloom and screen ripples.
-  - `js/fx.js`, `js/audio.js`: splash, steam and spark particles, and sound made live with Web Audio.
-  - `js/game.js`: screens, saving, stars, daily drop, haptics and sharing.
+  - `js/fx.js`, `js/audio.js`: splash, steam and spark particles, and sound and per-world music made live with Web Audio.
+  - `js/game.js`: screens, world map, saving, stars, undo, streaks, liquid colours, daily drop, haptics and sharing.
   - `js/levels.js`: the level maps.
 - `android/` is a thin Kotlin WebView shell that serves `web/` from the APK, with real haptics and the Android share sheet.
 - `.github/workflows/android.yml` builds a signed APK on every push to `main` and publishes it as a release.
@@ -54,12 +56,18 @@ Every level's par comes from the solver in `tools/solve.js`, which tries every t
 
 Serve the `web` folder with any static server, for example `npx serve web`, and open it in Chrome. Use the phone emulation in DevTools for the right shape.
 
-### Check the levels
+### Make and check levels
+
+Most levels come from a generator. It builds random mazes from parts, screens them with a fast tile model (`tools/ca.js`), then keeps only those the real physics solver can finish and whose solution still works when the taps are timed fast or slow. Every level ships with a proven solution, so none is impossible.
 
 ```
+node tools/gen.js 3 600 7 >> frost.jsonl       # 10 minutes of Frost levels, seed 7
+node tools/build_levels.js tide.jsonl frost.jsonl   # rebuild web/js/levels.js, 12 per world
 node tools/solve.js all 5     # par for every level
 node tools/peek.js 6 LRRL     # text picture of level 7 after the taps L R R L
 ```
+
+Hand-made levels in `levels.js` stay; generated ones are marked `gen` and carry their solution in `path`.
 
 ### Signing
 
