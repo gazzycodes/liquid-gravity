@@ -39,6 +39,8 @@ jobs:
           cp android/app/build/outputs/apk/release/app-release.apk out/LiquidGravity-build${{ github.run_number }}.apk
       - name: Build Play bundle (private upload key)
         if: ${{ env.HAS_UPLOAD_KEY == 'yes' }}
+        # a signing problem must never hold back the sideload APK release
+        continue-on-error: true
         working-directory: android
         env:
           BUILD_NUMBER: ${{ github.run_number }}
@@ -49,13 +51,13 @@ jobs:
         run: |
           export UPLOAD_KEYSTORE="$RUNNER_TEMP/upload.jks"
           echo "$UPLOAD_KEYSTORE_B64" | base64 -d > "$UPLOAD_KEYSTORE"
-          gradle --no-daemon bundlePlay
-          cp app/build/outputs/bundle/play/app-play.aab ../out/LiquidGravity-build${{ github.run_number }}-play.aab
+          trap 'rm -f "$UPLOAD_KEYSTORE"' EXIT
           {
             echo "### Play upload key fingerprints (add these in Firebase)"
-            keytool -list -v -keystore "$UPLOAD_KEYSTORE" -storepass "$UPLOAD_STORE_PASSWORD" | grep -E "SHA1:|SHA256:"
+            keytool -list -v -keystore "$UPLOAD_KEYSTORE" -storepass "$UPLOAD_STORE_PASSWORD" | grep -E "Alias name:|SHA1:|SHA256:"
           } >> "$GITHUB_STEP_SUMMARY"
-          rm -f "$UPLOAD_KEYSTORE"
+          gradle --no-daemon bundlePlay
+          cp app/build/outputs/bundle/play/app-play.aab ../out/LiquidGravity-build${{ github.run_number }}-play.aab
       - uses: actions/upload-artifact@v4
         with:
           name: LiquidGravity-build${{ github.run_number }}

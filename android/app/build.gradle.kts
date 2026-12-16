@@ -32,8 +32,9 @@ android {
             create("upload") {
                 storeFile = file(up)
                 storePassword = System.getenv("UPLOAD_STORE_PASSWORD")
-                keyAlias = System.getenv("UPLOAD_KEY_ALIAS") ?: "upload"
-                keyPassword = System.getenv("UPLOAD_KEY_PASSWORD") ?: System.getenv("UPLOAD_STORE_PASSWORD")
+                keyAlias = System.getenv("UPLOAD_KEY_ALIAS")?.takeIf { it.isNotBlank() } ?: "upload"
+                // an unset Actions secret arrives as an empty string, so a blank key password means "same as the store password"
+                keyPassword = System.getenv("UPLOAD_KEY_PASSWORD")?.takeIf { it.isNotEmpty() } ?: System.getenv("UPLOAD_STORE_PASSWORD")
             }
         }
     }
