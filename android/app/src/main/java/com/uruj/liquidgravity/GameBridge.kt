@@ -1,13 +1,17 @@
 package com.uruj.liquidgravity
 
 import android.app.Activity
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.util.Base64
 import android.webkit.JavascriptInterface
+import androidx.core.content.FileProvider
+import java.io.File
 
 /** Small bridge the game calls for haptics and sharing. */
 class GameBridge(private val activity: Activity) {
@@ -54,6 +58,31 @@ class GameBridge(private val activity: Activity) {
             }
             activity.startActivity(Intent.createChooser(send, null))
         }
+    }
+
+    /** Shares a replay clip the game made. Only GIFs, written to the app's own cache. */
+    @JavascriptInterface
+    fun shareFile(b64: String, mime: String, name: String, text: String) {
+        try {
+            if (mime != "image/gif" || b64.length > 24_000_000) return
+            val bytes = Base64.decode(b64, Base64.DEFAULT)
+            val dir = File(activity.cacheDir, "shared").apply { mkdirs() }
+            dir.listFiles()?.forEach { it.delete() }
+            val safe = name.replace(Regex("[^A-Za-z0-9._-]"), "_").take(60).let { if (it.endsWith(".gif")) it else "clip.gif" }
+            val file = File(dir, safe)
+            file.writeBytes(bytes)
+            val uri = FileProvider.getUriForFile(activity, activity.packageName + ".files", file)
+            activity.runOnUiThread {
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "image/gif"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    if (text.isNotEmpty()) putExtra(Intent.EXTRA_TEXT, text.take(300))
+                    clipData = ClipData.newRawUri("", uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                activity.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+            }
+        } catch (_: Exception) { }
     }
 
     @JavascriptInterface

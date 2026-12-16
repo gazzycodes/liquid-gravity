@@ -11,6 +11,19 @@
 
   // ---------- save ----------
   var SAVE_KEY = 'liquid-gravity-save-v1';
+  // Elements that get a short card the first time a board has them.
+  var ELEMENTS = [
+    { k: 'drain', has: /D/, name: 'Drains', text: 'Purple drains swallow liquid. Keep the liquid away from them, or the cups cannot fill.' },
+    { k: 'oil', has: /O/, name: 'Oil', text: 'Oil is lighter than water, so it floats on top. Gold cups want oil.' },
+    { k: 'lava', has: /L/, name: 'Lava', text: 'Lava is heavy and hot. It burns wood and oil, and orange cups want it.' },
+    { k: 'stone', has: function (m) { return /L/.test(m) && /[WI]/.test(m); }, name: 'Stone', text: 'Where water meets lava, both turn to stone. Stone can block the way, so keep them apart.' },
+    { k: 'wood', has: /w/, name: 'Wood', text: 'Lava burns through wood. Water and oil cannot.' },
+    { k: 'ice', has: /I/, name: 'Ice', text: 'Ice blocks the way. Pour lava on it and it melts into water.' },
+    { k: 'salt', has: /X/, name: 'Salt', text: 'Salt blocks the way. Water wears it away. Oil and lava cannot.' },
+    { k: 'gate', has: /[ABC]/, name: 'Gates', text: 'A gate opens when the cup of the same colour is full.' }
+  ];
+  function elementOn(el, map) { return typeof el.has === 'function' ? el.has(map) : el.has.test(map); }
+
   function loadSave() {
     var s = null;
     try { s = JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) { }
@@ -29,6 +42,13 @@
     if (s.freeze === undefined) s.freeze = 1;
     s.weekly = s.weekly || { w: -1, best: {}, paid: false };
     migrateOrder(s);
+    // players from earlier builds have already met the elements in the levels they passed
+    if (!s.seen) {
+      s.seen = {};
+      LG.LEVELS.slice(0, Math.max(0, s.unlocked - 1)).forEach(function (l) {
+        var m = l.map.join(''); ELEMENTS.forEach(function (el) { if (elementOn(el, m)) s.seen[el.k] = 1; });
+      });
+    }
     return s;
   }
   // Progress is stored by level position. When the level list changes between builds,
@@ -50,7 +70,6 @@
   function saveSave(s) { try { localStorage.setItem(SAVE_KEY, JSON.stringify(s)); } catch (e) { } }
 
   // ---------- level transforms for the daily level ----------
-  function mirrorMap(map) { return map.map(function (r) { return r.split('').reverse().join(''); }); }
   function dayIndex(d) {
     d = d || new Date();
     var start = Date.UTC(2026, 11, 1), now = Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
@@ -69,7 +88,6 @@
     picks.sort(function (a, b) { return a.par - b.par; });
     return picks.map(function (b, k) {
       var map = b.map.slice(), path = b.path || '';
-      if (w & 1) { map = mirrorMap(map); path = path.replace(/[LR]/g, function (c) { return c === 'L' ? 'R' : 'L'; }); }
       return { name: 'Weekly ' + (k + 1), chapter: b.chapter, par: b.par, cups: b.cups, map: map, path: path, weekly: { w: w, k: k },
         hint: k ? '' : 'Five levels, the same for everyone this week. Finish all five for ' + WEEKLY_PRIZE + ' drops.' };
     });
@@ -77,9 +95,9 @@
   function dailyLevel(n) {
     var pool = LG.LEVELS.filter(function (l) { return l.daily !== false && l.par >= 2; });
     var base = pool[(n * 7 + 3) % pool.length];
-    // mirrored on alternate days: same par (left and right taps swap), fresh look
+    // boards are played exactly as they were checked: a mirrored copy can play differently
+    // (the fluid is not perfectly symmetric), so it would need its own dead-end check
     var map = base.map.slice(), path = base.path || '';
-    if (Math.floor(n / pool.length) % 2 === (n & 1)) { map = mirrorMap(map); path = path.replace(/[LR]/g, function (c) { return c === 'L' ? 'R' : 'L'; }); }
     return { name: 'Daily drop #' + n, chapter: base.chapter, par: base.par, cups: base.cups, map: map, path: path, daily: n, hint: 'Same level for everyone today. Beat the par, then share your taps.' };
   }
 
@@ -138,6 +156,7 @@
     this.frameTimes = [];
     this.bindUI();
     this.maker = new LG.Maker(this);
+    this.rec = new LG.Recorder(); this.replay = new LG.Replay(this);
     this.resize();
     root.addEventListener('resize', this.resize.bind(this));
     this.startTitle();
@@ -187,6 +206,7 @@
     this.view.angle = this.view.target = 0; this.view.vel = 0; this.view.pulse = 0;
     this.taps = 0; this.ended = false; this.failT = 0; this.winT = 0; this.acc = 0; this.stranded = false; this.strandAcc = 0; this.stillT = 0;
     this.undoStack = []; this.moves = '';
+    if (this.rec) this.rec.reset(true);
     this.cupSteps = this.sim.cups.map(function () { return 0; });
     this.renderer.theme = LG.THEMES[def.chapter || 0];
     this.clearGuide();
@@ -199,6 +219,8 @@
       $(s).classList.toggle('show', s === id || (id === 'overlay-result' && s === 'hud'));
     });
     document.body.classList.toggle('playing', id === 'hud');
+    if (id !== 'hud') { $('overlay-intro').classList.remove('show'); this._introNext = null; }
+    if (this.replay && id !== 'overlay-result') this.replay.close();
   };
 
   Game.prototype.startTitle = function () {
@@ -336,14 +358,14 @@
     this.loadSim(LG.LEVELS[i]);
     this.show('hud');
     this.updateHud();
-    this.toast(this.def.hint, 3800);
+    this.meet(this.def.hint);
   };
 
   Game.prototype.playCustom = function (def, msg) {
     this.mode = 'custom'; this.state = 'play';
     this.loadSim(def);
     this.show('hud'); this.updateHud();
-    if (msg) this.toast(msg, 3400);
+    this.meet(msg, 3400);
   };
   // where Back goes from a level, for every mode
   Game.prototype.goBack = function () {
@@ -354,11 +376,31 @@
     else this.showLevels();
   };
 
+  // The first board with a new element pauses on a short card about it. Then the board's own note.
+  Game.prototype.meet = function (note, ms) {
+    var map = this.def.map.join(''), self = this, el = null;
+    for (var i = 0; i < ELEMENTS.length && !el; i++) if (!this.save.seen[ELEMENTS[i].k] && elementOn(ELEMENTS[i], map)) el = ELEMENTS[i];
+    if (!el) { this.state = 'play'; if (note) this.toast(note, ms || 3800); return; }
+    this.save.seen[el.k] = 1; saveSave(this.save);
+    this.state = 'paused';
+    $('intro-sw').className = 'intro-sw ' + el.k;
+    $('intro-name').textContent = el.name;
+    $('intro-text').textContent = el.text;
+    $('overlay-intro').classList.add('show');
+    this.audio.click();
+    this._introNext = function () { $('overlay-intro').classList.remove('show'); self.meet(note, ms); };
+  };
+  Game.prototype.closeIntro = function () {
+    if (!$('overlay-intro').classList.contains('show')) return false;
+    var f = this._introNext; this._introNext = null; if (f) f(); else $('overlay-intro').classList.remove('show');
+    return true;
+  };
+
   Game.prototype.playDaily = function () {
     this.mode = 'daily'; this.state = 'play';
     var n = dayIndex();
     this.loadSim(dailyLevel(n));
-    this.show('hud'); this.updateHud(); this.toast(this.def.hint, 3800);
+    this.show('hud'); this.updateHud(); this.meet(this.def.hint);
   };
 
   // ---------- endless: solver-checked levels back to back on a budget of spare taps ----------
@@ -379,15 +421,14 @@
     }
     if (!cands.length) { r.used = {}; return this.pickEndless(); }
     var pick = cands[Math.floor(this.runRand() * cands.length)]; r.used[pick] = 1;
-    var b = pool[pick], flip = this.runRand() < 0.5, bp = b.path || '';
-    if (flip) bp = bp.replace(/[LR]/g, function (c) { return c === 'L' ? 'R' : 'L'; });
-    return { name: 'Endless ' + (r.k + 1), chapter: b.chapter, par: b.par, path: bp, cups: b.cups, map: flip ? mirrorMap(b.map) : b.map, endless: true };
+    var b = pool[pick];
+    return { name: 'Endless ' + (r.k + 1), chapter: b.chapter, par: b.par, path: b.path || '', cups: b.cups, map: b.map, endless: true };
   };
   Game.prototype.playEndless = function () {
     this.mode = 'endless'; this.state = 'play';
     this.loadSim(this.pickEndless());
     this.show('hud'); this.updateHud();
-    if (!this.run.k) this.toast('Every tap over par costs a spare tap. Beat par to earn one back.', 4200);
+    this.meet(this.run.k ? '' : 'Every tap over par costs a spare tap. Beat par to earn one back.', 4200);
   };
   Game.prototype.spend = function (n, why) {
     var r = this.run; r.spare -= n;
@@ -494,6 +535,7 @@
     $('shop-freeze').onclick = function () { self.buyFreeze(); };
     $('btn-hud-restart').onclick = function () { self.audio.click(); self.restart(); };
     $('btn-stuck-restart').onclick = function () { self.audio.click(); self.restart(); };
+    $('btn-intro-ok').onclick = function () { self.closeIntro(); };
     $('btn-res-next').onclick = function () { self.audio.click(); self.resultNext(); };
     $('btn-res-replay').onclick = function () { self.audio.click(); self.restart(); };
     $('btn-res-share').onclick = function () { self.audio.click(); if (self.lastWin || (self.mode === 'endless' && self.run.over)) self.share(); else self.undo(); };
@@ -656,6 +698,11 @@
     if (this.state === 'play' || this.state === 'result') this.checkEnd(dt);
     if (this.state !== 'levels') this.renderer.render(sim, v, this.fx, this.time, dt);
     this.drawHud2d();
+    if (this.state === 'play' && this.rec) {
+      // a square around the board, wide enough to keep it in view while the world turns
+      var cw = this.canvas.width, ch = this.canvas.height, side = Math.min(cw, ch, v.scale * Math.max(sim.W, sim.H) * 1.55);
+      this.rec.capture(dt, this.canvas, this.hud, { x: clamp(v.ox - side / 2, 0, cw - side), y: clamp(v.oy - side / 2, 0, ch - side), s: side });
+    }
     // pouring sound follows how much liquid is moving fast
     if (this.audio.flow && (this.frameNo = (this.frameNo || 0) + 1) % 3 === 0) {
       var fast = 0, cx = 0, n = Math.min(sim.n, 1500), ft = [0, 0, 0];
@@ -908,9 +955,13 @@
       setTimeout(function () { if (s < stars) { starEls[s].setAttribute('class', 'on'); self.audio.star(s); haptic(20, 120 + s * 50); } }, 450 + s * 260);
     })(s);
     this.lastStars = stars; this.lastWin = true;
+    // a 3-star pour can be watched again in slow motion and shared as a clip
+    var where = this.mode === 'level' ? 'Level ' + (this.levelIndex + 1) + ' "' + this.def.name + '"' : this.mode === 'endless' ? 'Endless level ' + this.run.k : this.def.name;
+    this.replay.offer(stars === 3 ? this.rec.take() : null, where + ' · 3 stars in ' + this.taps + (this.taps === 1 ? ' tap' : ' taps'));
   };
 
   Game.prototype.lose = function (why) {
+    this.replay.offer(null);
     this.ended = true; this.state = 'result'; this.lastWin = false; $('stuck').classList.remove('show');
     this.clearGuide();
     $('btn-res-replay').style.display = '';
@@ -982,7 +1033,7 @@
     var lv = weeklyLevels(this.weekly().w)[k]; if (!lv) return;
     this.mode = 'weekly'; this.state = 'play';
     this.loadSim(lv);
-    this.show('hud'); this.updateHud(); this.toast(this.def.hint, 3800);
+    this.show('hud'); this.updateHud(); this.meet(this.def.hint);
   };
   var FREEZE_PRICE = 80, FREEZE_MAX = 2;
   Game.prototype.buyFreeze = function () {
@@ -1060,9 +1111,11 @@
   LG.onBack = function () {
     var g = LG.game; if (!g) return false;
     if ($('overlay-settings').classList.contains('show')) { $('overlay-settings').classList.remove('show'); return true; }
+    if (g.closeIntro()) return true;
+    if (g.replay.close()) return true;
     if ($('overlay-skins').classList.contains('show')) { g.armed = null; $('overlay-skins').classList.remove('show'); g.startTitle(); return true; }
     if ($('overlay-weekly').classList.contains('show')) { $('overlay-weekly').classList.remove('show'); g.startTitle(); return true; }
-    if (g.state === 'play' || g.state === 'result') { g.goBack(); return true; }
+    if (g.state === 'play' || g.state === 'result' || g.state === 'paused') { g.goBack(); return true; }
     if (g.state === 'maker') { if ($('screen-maker').classList.contains('show')) g.maker.leaveEditor(); else g.startTitle(); return true; }
     if (g.state === 'levels') { g.startTitle(); return true; }
     return false;

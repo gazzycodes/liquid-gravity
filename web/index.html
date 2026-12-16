@@ -78,6 +78,7 @@
     <h2 id="res-title">Poured!</h2>
     <p id="res-sub"></p>
     <div id="res-badge" class="badge">New best</div>
+    <button id="btn-res-replayclip" class="replay-link"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5z"/></svg>Watch it in slow motion</button>
     <div id="res-drops" class="drops-gain"></div>
     <div class="res-progress"><div class="res-progress-label" id="res-prog-label"></div><div class="track"><div id="res-prog-fill"></div></div></div>
     <div class="row res-actions">
@@ -122,6 +123,24 @@
   </div>
 </section>
 
+<section id="overlay-replay" class="screen">
+  <div class="card replay">
+    <h2>Slow motion</h2>
+    <p id="replay-caption" class="dim"></p>
+    <canvas id="replay-canvas"></canvas>
+    <div class="row"><button id="btn-replay-close" class="btn glass">Close</button><button id="btn-replay-share" class="btn primary">Share clip</button></div>
+  </div>
+</section>
+<section id="overlay-intro" class="screen">
+  <div class="card intro">
+    <div class="intro-new">New</div>
+    <div id="intro-sw" class="intro-sw"></div>
+    <h2 id="intro-name"></h2>
+    <p id="intro-text"></p>
+    <button id="btn-intro-ok" class="btn primary">Got it</button>
+  </div>
+</section>
+
 <section id="overlay-maker" class="screen">
   <div class="card">
     <h2>Level maker</h2>
@@ -153,6 +172,7 @@
 <script src="js/endless.js"></script>
 <script src="js/solver.js"></script>
 <script src="js/maker.js"></script>
+<script src="js/replay.js"></script>
 <script src="js/fx.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/render.js"></script>

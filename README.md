@@ -26,6 +26,8 @@ The app ID is `com.uruj.liquidgravity` from build 7. Builds 1 to 6 used `com.gaz
 - **Weekly challenge**: five harder levels, the same for everyone from Monday to Sunday. Finish all five for 60 drops.
 - **Worlds open with stars**: finishing a world's last level opens the next one once you hold enough stars (about half of what the earlier worlds hold). The results card and the world map show how many more you need.
 - **Drops** are earned in play: 5 for each new star, 10 for the daily drop, 5 for each weekly level and 60 for the whole week, 1 for each level in an endless run, and streak bonuses on days 3, 7, 14 and 30. Spend them in the **Shop** (the drop button on the title screen) on liquid colours and streak freezes. Some colours open with stars instead. There is no real money in the game yet.
+- **Slow-motion replay**: a 3-star win keeps the last few seconds of the pour. Watch it at half speed from the results card and share it as a GIF.
+- **New elements** (drains, oil, lava, stone, wood, ice, salt, gates) get a short card the first time a board has them.
 - **Streak freeze**: you start with one, and you can hold two. If you miss a day of the daily drop, a freeze keeps the streak going. Every 7-day streak earns one back.
 - **No way through**: if lava and water make stone that walls a cup off from the liquid it needs (or the lava that could melt the ice or burn the wood is gone), the level ends with a calm card offering Retry and Undo. If the board sits still after par taps with cups still open, the hint and restart bar shows.
 - **Looks**: pick Dark, Light or Geek (a green terminal wireframe) in Settings. The choice is saved.
@@ -62,6 +64,8 @@ Every level's par comes from the solver in `tools/solve.js`, which tries every t
   - `js/sim.js`: particle fluid (double density relaxation) with per-liquid weight, thickness and friction, reactions, burning wood, drains and cups.
   - `js/render.js`: liquid drawn as soft particles into a float buffer, then a composite pass with refraction, caustics, glow, a bevelled glass and stone maze, bloom and screen ripples.
   - `js/fx.js`, `js/audio.js`: splash, steam and spark particles, and sound and per-world music made live with Web Audio.
+  - `js/maker.js`, `js/solver.js`, `js/solveworker.js`: the level maker, share codes and the solver it uses.
+  - `js/replay.js`: the slow-motion replay and the GIF it shares.
   - `js/game.js`: screens, world map, saving, stars, undo, hints, looks, streaks, liquid colours, daily drop, haptics and sharing.
   - `js/ads.js`: the one place a rewarded ad will go later. Today `LG.ads.rewarded` just grants the hint.
   - `js/levels.js`: the level maps.
