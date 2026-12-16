@@ -263,3 +263,4 @@ body[data-look=geek] .toggle i { border-radius: 3px; }
 .shop-row.week.done { border-color: rgba(255, 214, 107, .45); }
 body[data-look=geek] .shop-row { border-radius: 4px; }
 body[data-look=light] .ic.off { fill: rgba(0, 0, 0, .15); }
+.small-note { font-size: 12px; text-align: center; margin: 2px 0 0; }

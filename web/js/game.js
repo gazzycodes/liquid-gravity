@@ -497,7 +497,10 @@
     });
   };
 
-  Game.prototype.openSettings = function () { this.refreshSettings(); $('overlay-settings').classList.add('show'); };
+  Game.prototype.openSettings = function () {
+    var v = ''; try { v = root.AndroidBridge && root.AndroidBridge.version ? root.AndroidBridge.version() : ''; } catch (e) { }
+    $('set-version').textContent = 'Liquid Gravity' + (v ? ' ' + v : '') + ' · by URUJ Labs';
+    this.refreshSettings(); $('overlay-settings').classList.add('show'); };
   Game.prototype.refreshSettings = function () {
     $('set-sound').classList.toggle('on', this.save.sound);
     $('set-music').classList.toggle('on', this.save.music);

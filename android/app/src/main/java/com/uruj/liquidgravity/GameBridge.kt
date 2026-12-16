@@ -58,4 +58,9 @@ class GameBridge(private val activity: Activity) {
 
     @JavascriptInterface
     fun isAndroid(): Boolean = true
+
+    @JavascriptInterface
+    fun version(): String = try {
+        activity.packageManager.getPackageInfo(activity.packageName, 0).versionName ?: ""
+    } catch (e: Exception) { "" }
 }

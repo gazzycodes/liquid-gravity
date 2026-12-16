@@ -621,6 +621,15 @@
         if (cx < FW - 1 && reg[c + 1] < 0 && open(mat[c + 1])) { reg[c + 1] = nr; stack[sp++] = c + 1; }
         if (cy > 0 && reg[c - FW] < 0 && open(mat[c - FW])) { reg[c - FW] = nr; stack[sp++] = c - FW; }
         if (cy < FH - 1 && reg[c + FW] < 0 && open(mat[c + FW])) { reg[c + FW] = nr; stack[sp++] = c + FW; }
+        // liquid squeezes through a corner gap in freshly made stone, so a diagonal step past stone links areas too
+        for (var dg = 0; dg < 4; dg++) {
+          var sx = dg & 1 ? 1 : -1, sy = dg & 2 ? 1 : -1, nx = cx + sx, ny = cy + sy;
+          if (nx < 0 || ny < 0 || nx >= FW || ny >= FH) continue;
+          var dc = ny * FW + nx; if (reg[dc] >= 0 || !open(mat[dc])) continue;
+          var ma = mat[cy * FW + nx], mb = mat[ny * FW + cx];
+          if (open(ma) || open(mb) || (ma !== M.STONE && mb !== M.STONE)) continue;
+          reg[dc] = nr; stack[sp++] = dc;
+        }
       }
       nr++;
     }

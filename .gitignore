@@ -7,3 +7,10 @@ tools/out/
 *.iml
 .idea/
 node_modules
+
+# signing keys: only the public sideload key belongs in the repo
+*.jks
+*.keystore
+*.p12
+*.pfx
+!android/keys/sideload.jks
