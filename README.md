@@ -11,6 +11,8 @@ A physics puzzle game for Android. Every tap turns gravity a quarter turn for th
 3. Open the download. Android asks to allow installs from your browser or Files app once; allow it, then tap **Install**.
 4. Later builds install over the top and keep your progress, because every build is signed with the same key.
 
+The app ID is `com.uruj.liquidgravity` from build 7. Builds 1 to 6 used `com.gazzycodes.liquidgravity`, so they show up as a separate app; uninstall that one.
+
 ## How to play
 
 - Tap the **right** half of the screen to turn the world clockwise, the **left** half to turn it anticlockwise.

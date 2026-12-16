@@ -1,4 +1,4 @@
-package com.gazzycodes.liquidgravity
+package com.uruj.liquidgravity
 
 import android.annotation.SuppressLint
 import android.app.Activity

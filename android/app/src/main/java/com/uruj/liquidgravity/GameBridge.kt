@@ -1,4 +1,4 @@
-package com.gazzycodes.liquidgravity
+package com.uruj.liquidgravity
 
 import android.app.Activity
 import android.content.Context

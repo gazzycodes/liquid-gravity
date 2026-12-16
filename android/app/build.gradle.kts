@@ -6,11 +6,11 @@ plugins {
 val buildNumber = (System.getenv("BUILD_NUMBER") ?: "1").toInt()
 
 android {
-    namespace = "com.gazzycodes.liquidgravity"
+    namespace = "com.uruj.liquidgravity"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.gazzycodes.liquidgravity"
+        applicationId = "com.uruj.liquidgravity"
         minSdk = 26
         targetSdk = 35
         versionCode = buildNumber
