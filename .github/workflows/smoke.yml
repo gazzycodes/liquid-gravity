@@ -61,6 +61,8 @@ jobs:
             adb exec-out screencap -p > s3_turn.png
             adb logcat -d > logcat.txt || true
             grep -E "LiquidGravity|AndroidRuntime|FATAL|chromium" logcat.txt | grep -v CronetUrlRequest > webview.txt || true
+            # say plainly whether a level was really opened and played
+            if grep -q "LG level" logcat.txt; then echo "SMOKE: a level opened" >> webview.txt; else echo "SMOKE: NO LEVEL OPENED" >> webview.txt; fi
       - name: Keep results on a draft release (not shown to players)
         if: always()
         env:

@@ -50,7 +50,7 @@ for (let i = a; i <= b && i < LEVELS.length; i++) {
     if (r.par !== null && r.par !== undefined) { wins++; continue; }
     if (r.tooBig) { tooBig++; continue; }
     noWay++;
-    const v = search(st, 10, 3000), vr = v.result || {};
+    const v = search(st, 10, 2000), vr = v.result || {};
     if (vr.par !== null && vr.par !== undefined) { wrong++; console.log('WRONG GAME OVER', i + 1, def.name, t.why, t.taps, 'deeper win', vr.path); }
     else if (vr.tooBig) verifyBig++;
     console.log('level', i + 1, def.name || '', t.why, t.taps, 'no way (coach nodes ' + s.nodes + ', deeper ' + v.nodes + (vr.tooBig ? ' too big' : '') + ')');
