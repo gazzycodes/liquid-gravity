@@ -47,11 +47,11 @@ jobs:
             adb exec-out screencap -p > s1_title.png
             # first run opens the how-to-play card; Back closes it
             adb shell input keyevent KEYCODE_BACK
-            sleep 2
+            sleep 4
             adb exec-out screencap -p > s1b_home.png
-            adb shell input tap 540 1800
+            adb shell input tap 540 1540
             sleep 6
-            adb logcat -d -s LiquidGravity:I | grep -q "LG level" || { adb shell input tap 540 1800; sleep 6; }
+            adb logcat -d -s LiquidGravity:I | grep -q "LG level" || { adb shell input keyevent KEYCODE_BACK; sleep 3; adb shell input tap 540 1540; sleep 6; }
             adb exec-out screencap -p > s2_level.png
             # a new-element card may cover the board on a fresh install; a tap on its backdrop closes it
             adb shell input tap 900 2250
