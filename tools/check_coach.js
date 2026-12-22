@@ -35,7 +35,9 @@ function search(st, depth, nodes) {
 }
 const a = +(process.argv[2] || 0), b = +(process.argv[3] || LEVELS.length - 1);
 let asked = 0, noWay = 0, wrong = 0, tooBig = 0, wins = 0, verifyBig = 0;
-for (let i = a; i <= b && i < LEVELS.length; i++) {
+// STRIDE=n checks every nth board (the endless pool's boards are big, and each proof takes minutes)
+const STRIDE = Math.max(1, +(process.env.STRIDE || 1));
+for (let i = a; i <= b && i < LEVELS.length; i += STRIDE) {
   const def = LEVELS[i], R = rng(i * 7919 + 13), route = def.path || '';
   const randomTaps = n => Array.from({ length: n }, () => (R() < 0.5 ? 'L' : 'R')).join('');
   const tries = [

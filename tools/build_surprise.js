@@ -10,6 +10,7 @@ require(W('data.js'));
 LG.Sim = require(W('sim.js'));
 LG.Solver = require(W('solver.js'));
 require(W('maker.js'));
+const AUTOPLAY = require('./autoplay.js');
 const MC = LG.MakerCode, S = LG.Solver;
 const own = new Set(require(W('levels.js')).concat(require(W('endless.js'))).map(l => l.map.join('')));
 const FK = ['water', 'oil', 'lava'];
@@ -27,6 +28,7 @@ for (const f of process.argv.slice(2)) {
     const def = MC.toDef(back, 'Surprise');
     if (!S.replay(def, g.path)) { bump('replay'); continue; }
     if (!S.cardSafe(def, g.path)) { bump('card'); continue; }
+    def.path = g.path; if (!AUTOPLAY(def)) { bump('autoplay'); continue; }
     seen.add(key);
     out.push({ world: g.world, par: g.par, path: g.path, cups: g.cups.map(c => ({ fluid: c.fluid })), map: g.map });
   }

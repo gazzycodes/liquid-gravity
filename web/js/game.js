@@ -989,6 +989,8 @@
         this.stillT = 0;
         return;
       }
+      // the route is used up and cups are still open: liquid can land a little differently on a phone
+      if (this.stillT > 1.5) { this.auto = null; this.toast('That replay slipped. Your turn: tap the bulb and it shows the way from here.', 3200); }
     }
     // once the board has settled after a tap, the coach checks whether it can still be won
     if (still && this.stillT > 0.5 && !this.coach.cur && this.taps > 0) this.coach.ask(this.moves);
