@@ -473,6 +473,7 @@
     $('btn-res-replay').textContent = 'Again'; $('btn-res-replay').style.display = '';
     $('btn-res-share').textContent = 'Share'; $('btn-res-share').style.display = r.k ? '' : 'none';
     $('btn-res-next').textContent = 'Home';
+    $('btn-res-replay').className = 'btn primary'; $('btn-res-share').className = 'btn glass'; $('btn-res-next').className = 'btn glass';
     $('overlay-result').classList.add('fail');
     this.show('overlay-result'); $('btn-undo').classList.add('hide'); this.postScore(); this.boardLink();
     // one ad per run buys three more spare taps
@@ -1108,6 +1109,7 @@
     var starEls = document.querySelectorAll('#res-stars svg');
     starEls.forEach(function (el) { el.setAttribute('class', ''); });
     $('overlay-result').classList.remove('fail');
+    $('btn-res-replay').className = 'btn glass'; $('btn-res-share').className = 'btn glass'; $('btn-res-next').className = 'btn primary';
     this.show('overlay-result'); this.postScore(); this.boardLink();
     $('btn-undo').classList.add('hide');
     for (var s = 0; s < 3; s++) (function (s) {
@@ -1141,8 +1143,15 @@
     // the way back goes to the last board the coach proved can still be won
     this.backN = this.backToWinnable();
     if (!this.backN && why !== 'noway' && this.undoStack.length) this.backN = 1;
+    // going back to the very start is what Retry already does, so then there is one button for it
+    if (this.backN && this.backN >= this.taps) this.backN = 0;
+    if (why === 'noway' && this.mode !== 'endless' && !this.backN) $('res-sub').textContent = 'No taps can fill every cup from here, and none of your taps so far could be proven to still win. Start again.';
     $('btn-res-share').textContent = this.backN > 1 ? 'Back ' + this.backN + ' taps' : 'Undo';
     $('btn-res-share').style.display = this.backN ? '' : 'none';
+    // on a loss the way back is the main button, not the level list
+    $('btn-res-next').className = 'btn glass';
+    $('btn-res-share').className = 'btn ' + (this.backN ? 'primary' : 'glass');
+    $('btn-res-replay').className = 'btn ' + (this.backN ? 'glass' : 'primary');
     $('btn-res-next').textContent = this.mode === 'level' ? 'Levels' : this.mode === 'custom' ? 'Back' : 'Home';
     if (this.mode === 'endless') $('btn-res-share').style.display = 'none';
     $('overlay-result').classList.add('fail');
