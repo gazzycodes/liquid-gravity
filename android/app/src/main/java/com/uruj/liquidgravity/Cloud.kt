@@ -19,6 +19,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.SetOptions
 import org.json.JSONArray
@@ -86,7 +87,11 @@ class Cloud(private val activity: Activity, private val web: WebView) {
         val doc = hashMapOf<String, Any>("name" to cleanName(name, u.displayName), "score" to score, "at" to FieldValue.serverTimestamp())
         db.collection("boards").document(board).collection("scores").document(u.uid).set(doc)
             .addOnSuccessListener { done(id, JSONObject().put("ok", true).toString()) }
-            .addOnFailureListener { e -> fail(id, "submit", e) }
+            .addOnFailureListener { e ->
+                // the database turns away a score that doesn't beat the one already there
+                if (e is FirebaseFirestoreException && e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) done(id, err("not-better"))
+                else fail(id, "submit", e)
+            }
     }
 
     /** The top scores on a board, plus the player's own entry. */

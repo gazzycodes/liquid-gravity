@@ -457,3 +457,24 @@ body[data-look=light] .board-link svg { stroke: #0a6a88; }
 .icon-row { gap: 14px; }
 #btn-lb-signin.hide { display: none; }
 .account-row .btn { color: var(--text); }
+
+/* waiting shows itself: a ring that turns only while something is being worked out */
+@keyframes turnring { to { transform: rotate(360deg); } }
+.hintb.wait::after { content: ''; position: absolute; inset: -5px; border-radius: 50%; border: 2px solid transparent; border-top-color: #ffd66b; border-right-color: rgba(255, 214, 107, .35); animation: turnring 1s linear infinite; pointer-events: none; }
+.spin { display: inline-block; width: 14px; height: 14px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; vertical-align: -2px; margin-right: 6px; animation: turnring .9s linear infinite; }
+.btn.busy { pointer-events: none; opacity: .85; }
+.status-ok { color: #6ee7a8; } .status-bad { color: #ff9a8a; }
+body[data-look=light] .status-ok { color: #138a4c; } body[data-look=light] .status-bad { color: #b3321e; }
+/* a message never covers the Stuck bar: it moves up above it */
+body.stuck-on #toast { bottom: calc(env(safe-area-inset-bottom) + 96px + 86px); }
+.cloud-pill { margin-left: 8px; pointer-events: auto; font-size: 13px; color: var(--dim); display: none; }
+.cloud-pill.on { display: inline-flex; }
+.cloud-pill .ic { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; }
+.cloud-pill.saved { color: #6ee7a8; } .cloud-pill.bad { color: #ff9a8a; } .cloud-pill.busy { color: #9eeaff; }
+.cloud-pill:active { transform: scale(.94); }
+.small-status { font-size: 13px; color: var(--dim); margin: 0; min-height: 0; }
+.small-status:empty { display: none; }
+#lb-mine { margin: -2px 0 8px; }
+#btn-lb-retry.hide { display: none; }
+.dice { font-size: 18px; line-height: 1; margin-right: 2px; }
+#overlay-maker #btn-mk-examples { width: 100%; }

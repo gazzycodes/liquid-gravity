@@ -280,6 +280,8 @@
     $('btn-mk-new').onclick = function () { g.audio.click(); self.edit(-1); };
     $('btn-mk-play').onclick = function () { g.audio.click(); self.playCode($('mk-code').value); };
     $('btn-mk-examples').onclick = function () { g.audio.click(); self.openExamples(); };
+    $('btn-mk-surprise').onclick = function () { g.audio.click(); self.surprise(); };
+    $('btn-ed-surprise').onclick = function () { g.audio.click(); self.surprise(); };
     $('btn-ed-back').onclick = function () { g.audio.click(); self.leaveEditor(); };
     $('btn-ed-test').onclick = function () { g.audio.click(); self.test(); };
     $('btn-ed-help').onclick = function () { g.audio.click(); self.openHelp(); };
@@ -446,6 +448,25 @@
     var o = $('overlay-mkex'); if (!o.classList.contains('show')) return false;
     o.classList.remove('show'); return true;
   };
+  // Surprise me: a board from a pool the solver has already proven (tools/build_surprise.js),
+  // so it passes Check as it is. It opens playing its own solution, then it is the player's to change.
+  Maker.prototype.surprise = function () {
+    var pool = LG.SURPRISE || [], g = this.game;
+    if (!pool.length) { g.toast('No surprise boards in this build.', 2000); return; }
+    var k; do { k = Math.floor(Math.random() * pool.length); } while (pool.length > 1 && k === this.lastSurprise);
+    this.lastSurprise = k;
+    var def = pool[k], lv = this.blank();
+    this.store.surprises = (this.store.surprises || 0) + 1;
+    lv.name = 'Surprise ' + this.store.surprises; lv.map = def.map.slice(); lv.theme = (def.world || 0) % LG.THEMES.length;
+    lv.cups = [0, 1, 2].map(function (i) { var c = def.cups[i]; return c && c.fluid !== undefined ? { fluid: FLUID_KEY.indexOf(c.fluid) } : {}; });
+    lv.par = def.par; lv.path = def.path; lv.code = encode(lv);
+    this.store.levels.unshift(lv); if (this.store.levels.length > MAX_SAVED) this.store.levels.length = MAX_SAVED;
+    this.persist(); this.edit(0);
+    lv.report = '';
+    this.surprised = lv;
+    var play = toDef(lv, lv.name); play.par = lv.par; play.path = lv.path; play.code = lv.code;
+    g.playCustom(play, 'Surprise! Watch how this one is won in ' + lv.par + ' taps. Then change one thing at a time and Check it.', lv.path);
+  };
   Maker.prototype.fromExample = function (def) {
     var lv = this.blank();
     lv.name = def.name + ' (my copy)'; lv.map = def.map.slice(); lv.theme = (def.chapter || 0) % LG.THEMES.length;
@@ -589,7 +610,7 @@
     var lv = this.lv, def = toDef(lv, lv.name), btn = $('btn-ed-check');
     delete lv.report;
     $('ed-status').textContent = 'Looking for a way through, up to 7 taps deep…'; $('ed-status').classList.remove('warn');
-    this.checking = runSolver(def, function (pr) { btn.textContent = 'Checking ' + Math.round(pr * 100) + '%'; }, function (res) {
+    this.checking = runSolver(def, function (pr) { btn.innerHTML = '<i class="spin"></i>Checking ' + Math.round(pr * 100) + '%'; }, function (res) {
       self.checking = null;
       if (res && res.par) {
         // the route must also hold up when played at the game's own speed, without a wrong dead-end card

@@ -28,13 +28,28 @@
     },
     top: function (board, lowFirst, cb) { if (!cloud.user()) { cb({ ok: false, why: 'signed-out' }); return; } call('cloudTop', [board, !!lowFirst, 50], cb); },
     pull: function (cb) { call('cloudPull', [], cb); },
+    // where the backup stands, for the cloud badge on the title and the line in Settings:
+    // idle, pending (a change waits a few seconds), saving, saved, waiting (no connection), failed
+    status: { state: 'idle', at: 0 },
+    onStatus: null,
+    setStatus: function (st) { cloud.status = { state: st, at: st === 'saved' ? Date.now() : cloud.status.at }; if (cloud.onStatus) cloud.onStatus(cloud.status); },
     // backs the save up a little after it changes, so a run of quick saves sends one copy
     pushSoon: function (save) {
       if (!cloud.user()) return;
-      clearTimeout(pushT);
-      pushT = setTimeout(function () { call('cloudPush', [JSON.stringify(save)], null); }, 15000);
+      clearTimeout(pushT); cloud.lastSave = save;
+      if (cloud.status.state !== 'saving') cloud.setStatus('pending');
+      pushT = setTimeout(function () { cloud.pushNow(save); }, 15000);
     },
-    pushNow: function (save, cb) { if (!cloud.user()) return; clearTimeout(pushT); call('cloudPush', [JSON.stringify(save)], cb); },
+    pushNow: function (save, cb) {
+      if (!cloud.user()) return;
+      clearTimeout(pushT); cloud.lastSave = save; cloud.setStatus('saving');
+      call('cloudPush', [JSON.stringify(save)], function (r) {
+        // without a connection the copy waits on the phone and goes up by itself later
+        cloud.setStatus(r.ok ? 'saved' : r.why === 'timeout' ? 'waiting' : 'failed');
+        if (!r.ok) { clearTimeout(pushT); pushT = setTimeout(function () { if (cloud.lastSave) cloud.pushNow(cloud.lastSave); }, 60000); }
+        if (cb) cb(r);
+      });
+    },
     _done: function (id, json) {
       var f = cbs[id]; if (!f) return;
       var r; try { r = JSON.parse(json); } catch (e) { r = { ok: false, why: 'parse' }; }

@@ -161,6 +161,7 @@
     this.bindUI(); this.bindCloud();
     this.maker = new LG.Maker(this);
     this.rec = new LG.Recorder(); this.replay = new LG.Replay(this);
+    this.coach = new LG.Coach(this);
     this.howto = new LG.HowTo(this); this.introView = new LG.MiniView($('intro-canvas'));
     this.resize();
     root.addEventListener('resize', this.resize.bind(this));
@@ -211,7 +212,10 @@
     this.fx.clear();
     this.view.angle = this.view.target = 0; this.view.vel = 0; this.view.pulse = 0;
     this.taps = 0; this.ended = false; this.failT = 0; this.winT = 0; this.acc = 0; this.stranded = false; this.strandAcc = 0; this.stillT = 0;
-    this.undoStack = []; this.moves = '';
+    this.undoStack = []; this.moves = ''; this.winnable = { '': true }; this.pendingHint = false; this.auto = null; this.calmTaps = true;
+    $('stuck').classList.remove('show'); document.body.classList.remove('stuck-on'); this._nudge = false;
+    if (this.coach) this.coach.reset();
+    $('btn-hint').classList.remove('wait');
     if (this.rec) this.rec.reset(true);
     this.cupSteps = this.sim.cups.map(function () { return 0; });
     this.renderer.theme = LG.THEMES[def.chapter || 0];
@@ -225,6 +229,7 @@
       $(s).classList.toggle('show', s === id || (id === 'overlay-result' && s === 'hud'));
     });
     document.body.classList.toggle('playing', id === 'hud');
+    if (id !== 'hud' && id !== 'overlay-result') { document.body.classList.remove('stuck-on'); }
     if (id !== 'hud') { $('overlay-intro').classList.remove('show'); this._introNext = null; if (this.introView) this.introView.stop(); this.closeHintAsk(); }
     if (this.replay && id !== 'overlay-result') this.replay.close();
     $('overlay-mkhelp').classList.remove('show'); $('overlay-mkex').classList.remove('show');
@@ -375,9 +380,10 @@
     this.meet(this.def.hint);
   };
 
-  Game.prototype.playCustom = function (def, msg) {
+  Game.prototype.playCustom = function (def, msg, autoPath) {
     this.mode = 'custom'; this.state = 'play';
     this.loadSim(def);
+    this.auto = autoPath ? { path: autoPath, i: 0 } : null;
     this.show('hud'); this.updateHud();
     this.meet(msg, 3400);
   };
@@ -455,7 +461,7 @@
   Game.prototype.runOver = function () {
     var r = this.run, e = this.save.endless; r.over = true;
     r.afterWin = this.state === 'result' && this.lastWin;
-    this.ended = true; this.state = 'result'; this.lastWin = false; $('stuck').classList.remove('show');
+    this.ended = true; this.state = 'result'; this.lastWin = false; $('stuck').classList.remove('show'); document.body.classList.remove('stuck-on'); this._nudge = false;
     var newBest = r.k > (r.best0 || 0) && r.k > 1; if (r.k > e.best) e.best = r.k; saveSave(this.save);
     this.audio.fail();
     $('res-title').textContent = 'Run over';
@@ -476,7 +482,11 @@
     var r = this.run, self = this;
     if (!r || !r.over || r.continued) return;
     this.audio.click();
+    var cb = $('btn-res-continue'), label = cb.textContent;
+    if (cb.classList.contains('busy')) return;
+    cb.classList.add('busy'); cb.innerHTML = '<i class="spin"></i>Opening the ad…';
     LG.ads.rewarded('continue', function (res) {
+      cb.classList.remove('busy'); cb.textContent = label;
       if (res === 'no') { self.toast('The ad was closed early, so the run stays over', 2400); return; }
       if (res === 'none') { $('btn-res-continue').classList.remove('show'); self.toast('No ad could play just now', 2000); return; }
       $('btn-res-continue').classList.remove('show');
@@ -552,6 +562,7 @@
       if (self.state !== 'play' || self.ended) return;
       e.preventDefault();
       var dir = e.clientX < self.cssW / 2 ? -1 : 1;
+      if (self.auto) { self.auto = null; self.clearGuide(); self.toast('Your turn now.', 1400); }
       self.turn(dir, e.clientX, e.clientY);
     });
     root.addEventListener('keydown', function (e) {
@@ -582,7 +593,7 @@
     $('btn-res-replay').onclick = function () { self.audio.click(); self.restart(); };
     $('btn-res-continue').onclick = function () { self.continueRun(); };
     $('set-privacy').onclick = function () { self.audio.click(); LG.ads.privacyOptions(); };
-    $('btn-res-share').onclick = function () { self.audio.click(); if (self.lastWin || (self.mode === 'endless' && self.run.over)) self.share(); else self.undo(); };
+    $('btn-res-share').onclick = function () { self.audio.click(); if (self.lastWin || (self.mode === 'endless' && self.run.over)) self.share(); else self.undoBack(); };
     $('btn-undo').onclick = function () { self.undo(); };
     $('btn-hint').onclick = function () { self.hint(); };
     Array.prototype.forEach.call(document.querySelectorAll('#set-look button'), function (b) {
@@ -618,8 +629,11 @@
   };
 
   Game.prototype.turn = function (dir, sx, sy) {
-    this.undoStack.push({ sim: this.sim.clone(), target: this.view.target, angle: this.view.angle, taps: this.taps, steps: this.cupSteps.slice(), moves: this.moves });
-    if (this.undoStack.length > 8) this.undoStack.shift();
+    this.undoStack.push({ sim: this.sim.clone(), target: this.view.target, angle: this.view.angle, taps: this.taps, steps: this.cupSteps.slice(), moves: this.moves, calm: this.calmTaps });
+    if (this.undoStack.length > 16) this.undoStack.shift();
+    // a tap on a still board is the kind every route assumes; one made while liquid still moves isn't
+    this.calmTaps = (this.taps === 0 ? true : this.calmTaps !== false) && (this.stillT || 0) > 0.4;
+    this.coach.reset(); this.pendingHint = false; $('btn-hint').classList.remove('wait');
     this.view.target += dir * HALF_PI;
     this.view.vel += dir * 1.5;
     this.view.pulse = 1;
@@ -636,7 +650,8 @@
     if (this.mode === 'endless') return;
     if (!this.undoStack.length || (this.state !== 'play' && this.state !== 'result')) return;
     var u = this.undoStack.pop();
-    this.sim = u.sim; this.taps = u.taps; this.cupSteps = u.steps; this.moves = u.moves || '';
+    this.coach.reset(); this.pendingHint = false; $('btn-hint').classList.remove('wait');
+    this.sim = u.sim; this.taps = u.taps; this.cupSteps = u.steps; this.moves = u.moves || ''; this.calmTaps = u.calm !== false;
     this.view.target = u.target; this.view.vel = (u.angle - this.view.angle) * 2; this.view.pulse = 1;
     this.ended = false; this.failT = 0; this.winT = 0; this.state = 'play'; this.stranded = false; this.strandAcc = 0; this.stillT = 0;
     this.fx.clear(); this.show('hud'); this.updateHud();
@@ -686,7 +701,10 @@
     $('overlay-hintask').classList.add('show');
     ad.onclick = function () {
       self.audio.click();
+      // the ad can take a moment to open: the button says so
+      var label = ad.textContent; ad.classList.add('busy'); ad.innerHTML = '<i class="spin"></i>Opening the ad…';
       LG.ads.rewarded('hint', function (r) {
+        ad.classList.remove('busy'); ad.textContent = label;
         if (r === 'no') { self.toast('The ad was closed early, so no hint this time', 2400); return; }
         self.closeHintAsk(); self.hintKey = self.levelKey(); self.updateHud(); self.giveHint();
       });
@@ -707,28 +725,49 @@
   };
   Game.prototype.giveHint = function () {
     if (this.state !== 'play' || this.ended) return;
-    var path = this.def.path || '', m = this.moves || '';
-    if (!path) { this.toast('No hint for this level yet.'); return; }
     this.save.hints++; saveSave(this.save);
-    var k = 0; while (k < m.length && k < path.length && m[k] === path[k]) k++;
-    var note = '';
-    if (k < m.length) {
-      var back = m.length - k;
-      if (back <= this.undoStack.length) {
-        for (var i = 0; i < back; i++) this.undo(true);
-        this.audio.whoosh(-1);
-        note = 'Stepped back ' + back + (back === 1 ? ' tap' : ' taps') + ' to the best route. ';
-      } else {
-        if (this.mode === 'endless') { this.loadSim(this.def); this.updateHud(); } else this.restart();
-        note = 'Started over on the best route. ';
-      }
-      m = this.moves;
+    this.pendingHint = true;
+    if (!this.showHint()) {
+      // the next tap is only shown on a still board, the way every route is proven
+      var moving = !(this.stillT > 0.4);
+      this.toast(moving ? 'Let the liquid settle. The bulb will show your next tap.' : 'Finding a way from here…', 2600);
     }
-    if (m.length >= path.length) { this.toast('That is the whole route. Give the liquid a moment to pour.', 3000); return; }
-    var d = path[m.length];
-    this.guide(d);
-    this.toast(note + 'Next: turn ' + (d === 'L' ? 'left' : 'right') + '  (' + (m.length + 1) + ' of ' + path.length + ')', 3200);
+  };
+  // Lights the side to tap next, if it is known for the board as it stands. The route in the
+  // level is used while the taps follow it; off that route, the coach works one out.
+  Game.prototype.showHint = function () {
+    if (!this.pendingHint || this.state !== 'play' || this.ended) return false;
+    if (!(this.stillT > 0.4)) return false;
+    var m = this.moves || '', path = this.def.path || '', c = this.coach.cur, next = null, left = 0;
+    if (c && c.state === 'win' && c.moves === m && c.path) { next = c.path[0]; left = c.path.length; }
+    // the level's own route only from the start, or when the coach can't run; after that the
+    // coach works from the board as it really is, since routes depend on how the liquid fell
+    else if (path && path.length > m.length && path.indexOf(m) === 0 && (!m.length || this.calmTaps || (c && c.state === 'off'))) { next = path[m.length]; left = path.length - m.length; }
+    if (!next) { $('btn-hint').classList.add('wait'); return false; }
+    this.pendingHint = false; $('btn-hint').classList.remove('wait');
+    this.guide(next);
+    this.toast('Next: turn ' + (next === 'L' ? 'left' : 'right') + (left > 1 ? '  (' + left + ' taps to go)' : '  (last tap)'), 3000);
     haptic(12, 80);
+    return true;
+  };
+  // the coach's answer for the board as it stands
+  Game.prototype.onCoach = function (c) {
+    if (c.state === 'win') { this.winnable[c.moves] = true; if (this.pendingHint) this.showHint(); return; }
+    if (c.state === 'off') { if (this.pendingHint) this.showHint(); return; }
+    if (c.state !== 'win') $('btn-hint').classList.remove('wait');
+    if (c.state === 'unknown' && this.pendingHint && c.moves === this.moves) { this.pendingHint = false; this.toast('No short way found from here. Undo a tap or start again.', 3000); }
+    if (c.state === 'noway' && c.moves === this.moves && this.state === 'play' && !this.ended && !this.def.noCard) this.lose('noway');
+  };
+  // how many taps back the last board that could still be won is (0: none within reach)
+  Game.prototype.backToWinnable = function () {
+    var st = this.undoStack;
+    for (var k = 1; k <= st.length; k++) if (this.winnable[st[st.length - k].moves || '']) return k;
+    return 0;
+  };
+  Game.prototype.undoBack = function () {
+    var n = this.backN || 1;
+    for (var i = 0; i < n - 1; i++) this.undo(true);
+    this.undo();
   };
   Game.prototype.guide = function (d) {
     this.clearGuide();
@@ -936,8 +975,22 @@
     // a still board after par taps with cups still open: offer the hint and restart bar
     var still = Math.abs(this.view.target - this.view.angle) < 0.02 && sim.kineticEnergy() < 4e-5;
     this.stillT = still ? (this.stillT || 0) + dt : 0;
+    // Surprise me plays its own solution: one tap each time the liquid settles
+    if (this.auto && still && this.stillT > 0.6) {
+      var a = this.auto;
+      if (a.i < a.path.length) {
+        var d = a.path[a.i++];
+        this.guide(d); this.turn(d === 'L' ? -1 : 1); this.auto = a;
+        this.toast('Watch: turn ' + (d === 'L' ? 'left' : 'right') + '  (' + a.i + ' of ' + a.path.length + ')', 1800);
+        this.stillT = 0;
+        return;
+      }
+    }
+    // once the board has settled after a tap, the coach checks whether it can still be won
+    if (still && this.stillT > 0.5 && !this.coach.cur && this.taps > 0) this.coach.ask(this.moves);
+    if (this.pendingHint && still && this.stillT > 0.4) this.showHint();
     var nudge = this.nudgeOn();
-    if (nudge !== !!this._nudge) { this._nudge = nudge; $('stuck').classList.toggle('show', nudge); }
+    if (nudge !== !!this._nudge) { this._nudge = nudge; $('stuck').classList.toggle('show', nudge); document.body.classList.toggle('stuck-on', nudge); }
   };
 
   Game.prototype.nudgeOn = function () {
@@ -952,7 +1005,7 @@
 
   Game.prototype.win = function () {
     this.hintKey = null;
-    this.ended = true; this.state = 'result'; $('stuck').classList.remove('show');
+    this.ended = true; this.state = 'result'; $('stuck').classList.remove('show'); document.body.classList.remove('stuck-on'); this._nudge = false;
     var stars = this.starsFor(this.taps), self = this, i = this.levelIndex, newBest = false;
     var prevUnlocked = this.save.unlocked;
     if (this.mode === 'level') {
@@ -1065,12 +1118,15 @@
 
   Game.prototype.lose = function (why) {
     this.replay.offer(null);
-    this.ended = true; this.state = 'result'; this.lastWin = false; $('stuck').classList.remove('show');
+    this.ended = true; this.state = 'result'; this.lastWin = false; $('stuck').classList.remove('show'); document.body.classList.remove('stuck-on'); this._nudge = false;
     this.clearGuide();
     $('btn-res-replay').style.display = '';
     if (this.mode === 'endless' && this.spend(2, 'Dead end')) return;
     this.audio.fail(); haptic(60, 90);
-    if (why === 'blocked') {
+    if (why === 'noway') {
+      $('res-title').textContent = 'No way through';
+      $('res-sub').textContent = this.mode === 'endless' ? 'No taps can fill every cup from here. That cost 2 spare taps.' : 'No taps can fill every cup from here. Go back to your last winnable tap, or start again.';
+    } else if (why === 'blocked') {
       $('res-title').textContent = 'No way through';
       $('res-sub').textContent = this.mode === 'endless' ? 'Walls now cut a cup off from the liquid it needs. That cost 2 spare taps.' : 'Walls now cut a cup off from the liquid it needs. Undo a tap or try again.';
     } else {
@@ -1079,8 +1135,11 @@
     }
     $('res-badge').className = 'badge';
     $('btn-res-replay').textContent = 'Retry';
-    $('btn-res-share').textContent = 'Undo';
-    $('btn-res-share').style.display = this.undoStack.length ? '' : 'none';
+    // the way back goes to the last board the coach proved can still be won
+    this.backN = this.backToWinnable();
+    if (!this.backN && why !== 'noway' && this.undoStack.length) this.backN = 1;
+    $('btn-res-share').textContent = this.backN > 1 ? 'Back ' + this.backN + ' taps' : 'Undo';
+    $('btn-res-share').style.display = this.backN ? '' : 'none';
     $('btn-res-next').textContent = this.mode === 'level' ? 'Levels' : this.mode === 'custom' ? 'Back' : 'Home';
     if (this.mode === 'endless') $('btn-res-share').style.display = 'none';
     $('overlay-result').classList.add('fail');
@@ -1139,22 +1198,51 @@
   Game.prototype.postScore = function (kind) {
     if (!LG.cloud || !LG.cloud.user()) return;
     var self = this, kinds = kind ? [kind] : (this.mode === 'daily' || this.mode === 'weekly' || this.mode === 'endless' ? [this.mode] : []);
-    kinds.forEach(function (k) { var sc = self.myScore(k); if (sc !== undefined) LG.cloud.submit(self.boardKey(k), sc); });
+    this.sent = this.sent || {};
+    kinds.forEach(function (k) {
+      var sc = self.myScore(k); if (sc === undefined) return;
+      var key = self.boardKey(k), rec = self.sent[key];
+      if (rec && rec.score === sc && (rec.state === 'sent' || rec.state === 'sending')) return;
+      self.sent[key] = { score: sc, state: 'sending' }; self.showMine(k); self.boardLink();
+      LG.cloud.submit(key, sc, function (r) {
+        // a score that doesn't beat the one already on the board counts as sent: the better one is there
+        self.sent[key] = { score: sc, state: r.ok || r.why === 'not-better' ? 'sent' : r.why === 'timeout' ? 'waiting' : 'failed' };
+        self.showMine(k); self.boardLink();
+      });
+    });
+  };
+  Game.prototype.showMine = function (kind) {
+    var el = $('lb-mine'); if (!el) return;
+    if (kind !== this.lbKind) return;
+    var sc = this.myScore(kind), info = BOARD_INFO[kind], rec = (this.sent || {})[this.boardKey(kind)];
+    if (sc === undefined || !LG.cloud || !LG.cloud.user()) { el.textContent = ''; return; }
+    var unit = sc + ' ' + info.unit[sc === 1 ? 0 : 1], st = rec ? rec.state : '';
+    el.className = 'small-status ' + (st === 'sent' ? 'status-ok' : st === 'failed' || st === 'waiting' ? 'status-bad' : '');
+    el.innerHTML = st === 'sending' ? '<i class="spin"></i>Sending your ' + unit + '…' : st === 'sent' ? 'Your best, ' + unit + ', is on the board.' :
+      st === 'waiting' ? 'Your ' + unit + ' goes up when you\'re online.' : st === 'failed' ? 'Your ' + unit + ' didn\'t go up. Open this board again to retry.' : 'Your best: ' + unit + '.';
   };
   Game.prototype.boardLink = function () {
     var on = LG.cloud && LG.cloud.available() && (this.mode === 'daily' || this.mode === 'weekly' || this.mode === 'endless');
     var b = $('btn-res-board'); b.classList.toggle('show', !!on);
-    if (on) b.querySelector('span').textContent = LG.cloud.user() ? 'See the leaderboard' : 'Put your score on the leaderboard';
+    if (on) {
+      var rec = LG.cloud.user() && (this.sent || {})[this.boardKey(this.mode)], st = rec ? rec.state : '';
+      b.querySelector('span').textContent = !LG.cloud.user() ? 'Put your score on the leaderboard' : st === 'sending' ? 'Sending your score…' : st === 'sent' ? 'Score sent · see the leaderboard' : st === 'waiting' ? 'Score goes up when online · leaderboard' : st === 'failed' ? 'Score not sent · open the leaderboard to retry' : 'See the leaderboard';
+    }
   };
   Game.prototype.signIn = function (then) {
     var self = this;
     if (!LG.cloud || !LG.cloud.available()) { this.toast('Sign-in works in the Android app.', 2200); return; }
-    this.toast('Opening Google sign-in…', 1500);
+    if (this.signingIn) return;
+    this.signingIn = true; this.signInFailed = ''; this.refreshAccount(); this.refreshSignInButtons();
     LG.cloud.signIn(function (r) {
+      self.signingIn = false;
       if (!r.ok) {
-        if (r.why !== 'cancelled') self.toast('Sign-in didn\'t work. Check your connection and try again.', 2800);
+        if (r.why === 'cancelled') { self.toast('Sign-in cancelled. You can try again any time.', 2400); }
+        else { self.signInFailed = 'Sign-in didn\'t work. Check that you\'re online and that this phone has a Google account, then try again.'; self.toast('Sign-in didn\'t work. You can try again in Settings.', 2800); }
+        self.refreshAccount(); self.refreshSignInButtons();
         return;
       }
+      self.signInFailed = '';
       // join this phone's progress with the copy in the cloud, then back up the result
       LG.cloud.pull(function (p) {
         if (p.ok && p.save) {
@@ -1170,17 +1258,57 @@
         ['daily', 'weekly', 'endless'].forEach(function (k) { self.postScore(k); });
         var u = LG.cloud.user();
         self.toast('Signed in' + (u && u.name ? ' as ' + u.name : '') + '. Your progress is backed up.', 2600);
-        self.refreshAccount();
+        self.refreshAccount(); self.refreshCloud(); self.refreshSignInButtons();
         if (self.state === 'title') self.startTitle();
         if (then) then();
       });
     });
   };
+  // plain words for where the backup stands
+  function ago(t) {
+    var s = Math.round((Date.now() - t) / 1000);
+    return s < 60 ? 'just now' : s < 3600 ? Math.round(s / 60) + ' min ago' : Math.round(s / 3600) + ' h ago';
+  }
+  Game.prototype.cloudLine = function () {
+    var st = LG.cloud.status;
+    switch (st.state) {
+      case 'saving': return { text: 'Backing up…', cls: 'busy', pill: 'Saving' };
+      case 'pending': return { text: 'Backing up your latest progress in a moment.', cls: 'busy', pill: 'Saving' };
+      case 'saved': return { text: 'Backed up ' + ago(st.at) + '.', cls: 'saved', pill: 'Saved' };
+      case 'waiting': return { text: 'No connection. Your progress is safe on this phone and backs up when you\'re online.', cls: 'bad', pill: 'Offline' };
+      case 'failed': return { text: 'The last backup didn\'t go through. Trying again in a minute.', cls: 'bad', pill: 'Not saved' };
+      default: return { text: 'Your progress backs up a few seconds after it changes.', cls: '', pill: 'Signed in' };
+    }
+  };
+  Game.prototype.refreshCloud = function () {
+    var pill = $('cloud-pill'), u = LG.cloud && LG.cloud.available() && LG.cloud.user();
+    pill.classList.toggle('on', !!u);
+    if (u) {
+      var l = this.cloudLine();
+      pill.className = 'pill cloud-pill on ' + l.cls;
+      $('cloud-text').innerHTML = (l.cls === 'busy' ? '<i class="spin"></i>' : '') + l.pill;
+    }
+    if ($('overlay-settings').classList.contains('show')) this.refreshAccount();
+  };
   Game.prototype.refreshAccount = function () {
     var av = LG.cloud && LG.cloud.available(), u = av && LG.cloud.user();
     $('set-account').style.display = av ? '' : 'none';
     $('set-account-text').textContent = u ? 'Signed in as ' + u.name + '. Your progress is backed up.' : 'Sign in to back up your progress and join the leaderboards.';
-    $('btn-account').textContent = u ? 'Sign out' : 'Sign in with Google';
+    $('btn-account').textContent = u ? 'Sign out' : (this.signInFailed ? 'Try again' : 'Sign in with Google');
+    $('btn-account').classList.toggle('busy', !!this.signingIn);
+    if (this.signingIn) $('btn-account').innerHTML = '<i class="spin"></i>Signing in…';
+    var stEl = $('set-account-status');
+    if (u) { var l = this.cloudLine(); stEl.className = 'small-status ' + (l.cls === 'saved' ? 'status-ok' : l.cls === 'bad' ? 'status-bad' : ''); stEl.innerHTML = (l.cls === 'busy' ? '<i class="spin"></i>' : '') + l.text; }
+    else if (this.signInFailed) { stEl.className = 'small-status status-bad'; stEl.textContent = this.signInFailed; }
+    else stEl.textContent = '';
+  };
+  Game.prototype.refreshSignInButtons = function () {
+    var busy = !!this.signingIn;
+    ['btn-lb-signin'].forEach(function (id) {
+      var b = $(id); b.classList.toggle('busy', busy);
+      b.innerHTML = busy ? '<i class="spin"></i>Signing in…' : 'Sign in with Google';
+    });
+    var rb = $('btn-res-board'); if (rb.classList.contains('show') && busy) rb.querySelector('span').textContent = 'Signing in…';
   };
   Game.prototype.openLeaders = function (kind) {
     kind = kind || this.lbKind || 'daily'; this.lbKind = kind;
@@ -1194,13 +1322,15 @@
     $('btn-lb-close').className = 'btn ' + (av && !u ? 'glass' : 'primary');
     if (!av) note.textContent = 'Leaderboards work in the Android app.';
     else if (!u) note.textContent = 'Sign in with Google to see who poured best and put your scores up. Only your first name is shown.';
-    else { note.textContent = 'Loading…'; this.postScore(kind); }
+    else { note.innerHTML = '<i class="spin"></i>Loading the board…'; this.postScore(kind); }
+    $('btn-lb-retry').classList.add('hide');
+    this.showMine(kind);
     $('overlay-leaders').classList.add('show');
     if (!u) return;
     var ask = this.lbAsk = (this.lbAsk || 0) + 1;
     LG.cloud.top(this.boardKey(kind), info.low, function (r) {
       if (ask !== self.lbAsk) return;
-      if (!r.ok) { note.textContent = 'The board couldn\'t load. Check your connection and try again.'; return; }
+      if (!r.ok) { note.textContent = 'The board couldn\'t load. Check your connection, then try again.'; $('btn-lb-retry').classList.remove('hide'); return; }
       var rows = r.rows || [], meIn = false;
       note.textContent = kind === 'daily' ? 'Fewest taps on today\'s drop.' : kind === 'weekly' ? 'Fewest taps across all five weekly levels.' : 'Most levels in one endless run.';
       if (!rows.length) { list.innerHTML = '<p class="dim lb-empty">' + info.empty + '</p>'; return; }
@@ -1226,11 +1356,17 @@
     var self = this;
     $('btn-leaders').onclick = function () { self.audio.click(); self.openLeaders(); };
     $('btn-lb-close').onclick = function () { self.audio.click(); self.closeLeaders(); };
+    $('btn-lb-retry').onclick = function () { self.audio.click(); self.openLeaders(self.lbKind); };
+    $('cloud-pill').onclick = function () { self.audio.click(); self.openSettings(); };
+    if (LG.cloud) LG.cloud.onStatus = function () { self.refreshCloud(); };
+    this.refreshCloud();
+    // the time in "Backed up 2 min ago" stays right without redrawing anything else
+    setInterval(function () { if (self.state === 'title' || $('overlay-settings').classList.contains('show')) self.refreshCloud(); }, 30000);
     $('btn-lb-signin').onclick = function () { self.audio.click(); self.signIn(function () { self.openLeaders(); }); };
     document.querySelectorAll('#lb-tabs button').forEach(function (b) { b.onclick = function () { self.audio.click(); self.openLeaders(b.dataset.b); }; });
     $('btn-account').onclick = function () {
       self.audio.click();
-      if (LG.cloud.user()) { LG.cloud.pushNow(self.save); LG.cloud.signOut(); self.toast('Signed out. Your progress stays on this phone.', 2400); self.refreshAccount(); }
+      if (LG.cloud.user()) { LG.cloud.pushNow(self.save); LG.cloud.signOut(); LG.cloud.setStatus('idle'); self.sent = {}; self.toast('Signed out. Your progress stays on this phone.', 2400); self.refreshAccount(); self.refreshCloud(); }
       else self.signIn();
     };
     $('btn-res-board').onclick = function () {

@@ -13,7 +13,7 @@ const p = await b.newPage({ viewport: { width: +(process.env.VW || 412), height:
 const logs = [];
 p.on('console', m => logs.push(m.type() + ': ' + m.text()));
 p.on('pageerror', e => logs.push('PAGEERROR: ' + e.message));
-await p.goto('file://' + root);
+await p.goto(process.env.BASE_URL || ('file://' + root));
 for (const s of steps) {
   if (s.wait) await p.waitForTimeout(s.wait);
   if (s.eval) { const r = await p.evaluate(s.eval); if (r !== undefined) logs.push('eval: ' + JSON.stringify(r)); }

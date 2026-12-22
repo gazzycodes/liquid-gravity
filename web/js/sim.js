@@ -741,6 +741,28 @@
     return c;
   };
 
+  // A plain copy of the whole state that can cross to a Web Worker, and back into a Sim there.
+  Sim.prototype.snapshot = function () {
+    var o = {}, k;
+    for (k in this) {
+      if (!Object.prototype.hasOwnProperty.call(this, k)) continue;
+      var v = this[k];
+      if (typeof v === 'function' || k === 'events' || k === 'cupsById') continue;
+      if (ArrayBuffer.isView(v)) o[k] = v.slice();
+      else if (k === 'cups') o[k] = v.map(function (cup) { return Object.assign({}, cup); });
+      else if (k === 'tiles') o[k] = v.slice();
+      else o[k] = v;
+    }
+    o.seed = (this.rand() * 4294967296) >>> 0;
+    return o;
+  };
+  Sim.fromSnapshot = function (o) {
+    var c = Object.create(Sim.prototype), k;
+    for (k in o) if (k !== 'seed') c[k] = o[k];
+    c.events = []; c.cupsById = null; c.rand = rng(o.seed || 1);
+    return c;
+  };
+
   Sim.prototype.kineticEnergy = function () {
     var e = 0;
     for (var i = 0; i < this.n; i++) e += this.vx[i] * this.vx[i] + this.vy[i] * this.vy[i];
