@@ -97,6 +97,16 @@ Hand-made levels in `levels.js` stay; generated ones are marked `gen`. Every lev
 
 `android/keys/sideload.jks` is a public key for sideloaded test builds only, so updates install over each other. A Google Play release needs its own private upload key, kept out of this repo. When the repository has the Actions secrets `UPLOAD_KEYSTORE_B64` (the .jks file in base64), `UPLOAD_STORE_PASSWORD` and `UPLOAD_KEY_ALIAS`, the Android build also makes a Play bundle (`.aab`, the `play` build type) signed with that key and prints its SHA-1 and SHA-256 in the job summary. The sideload APK keeps the public key.
 
+## Sign-in, cloud save and leaderboards
+
+Settings and the **Leaders** button on the title screen offer **Sign in with Google** (Firebase Auth through Android's Credential Manager, `android/app/src/main/java/com/uruj/liquidgravity/Cloud.kt`). Once signed in, progress is backed up to Firestore a few seconds after it changes, and a new phone joins its progress with the cloud copy (more stars, fewer taps and more levels open win; sound and looks stay per phone). Three leaderboards: today's daily drop (fewest taps), this week's five weekly levels together (fewest taps) and the best endless run (most levels). Only the player's first name is shown, and only signed-in players can read the boards.
+
+`android/app/google-services.json` is the Firebase app config. It is not a secret: what protects the data are the database rules in `firestore.rules`, which let each player read and write only their own save and their own row on each board, and only accept a score that beats the old one. Paste them into Firebase console > Firestore Database > Rules and publish. Before launch, turn on App Check with Play Integrity so only the real app can write scores.
+
+## Battery
+
+Menus that cover the board draw nothing, the title screen draws at 30 frames a second, and a board where nothing moves drops to 20 until the next tap. Glows and shines on buttons run a few times when a screen opens and then rest, and screens that are hidden never animate.
+
 ## Later
 
 Rewarded ads use Google AdMob. Every build except the Play bundle uses Google's own test ad unit, so sideloaded builds only ever show test ads. The real app and rewarded unit ids live only in the `play` build type in `android/app/build.gradle.kts`. Consent goes through Google's User Messaging Platform; where it is required (EEA, UK), Settings shows **Privacy choices for ads**. Before launch: set up the consent message in AdMob, add `app-ads.txt` on the developer website, and declare ad ID use in Play Console. A one-time remove-ads purchase comes later.
