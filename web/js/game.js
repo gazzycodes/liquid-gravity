@@ -211,7 +211,7 @@
     this.sim = new Sim(def, { seed: 1337 });
     this.fx.clear();
     this.view.angle = this.view.target = 0; this.view.vel = 0; this.view.pulse = 0;
-    this.taps = 0; this.ended = false; this.failT = 0; this.winT = 0; this.acc = 0; this.stranded = false; this.strandAcc = 0; this.stillT = 0;
+    this.taps = 0; this.ended = false; this.failT = 0; this.winT = 0; this.acc = 0; this.stranded = false; this.strandAcc = 0; this.stillT = 0; this.sinceTap = 0;
     this.undoStack = []; this.moves = ''; this.winnable = { '': true }; this.pendingHint = false; this.auto = null; this.calmTaps = true;
     $('stuck').classList.remove('show'); document.body.classList.remove('stuck-on'); this._nudge = false;
     if (this.coach) this.coach.reset();
@@ -633,7 +633,7 @@
     if (this.undoStack.length > 16) this.undoStack.shift();
     // a tap on a still board is the kind every route assumes; one made while liquid still moves isn't
     this.calmTaps = (this.taps === 0 ? true : this.calmTaps !== false) && (this.stillT || 0) > 0.4;
-    this.coach.reset(); this.pendingHint = false; $('btn-hint').classList.remove('wait');
+    this.coach.reset(); this.pendingHint = false; this.sinceTap = 0; $('btn-hint').classList.remove('wait');
     this.view.target += dir * HALF_PI;
     this.view.vel += dir * 1.5;
     this.view.pulse = 1;
@@ -653,7 +653,7 @@
     this.coach.reset(); this.pendingHint = false; $('btn-hint').classList.remove('wait');
     this.sim = u.sim; this.taps = u.taps; this.cupSteps = u.steps; this.moves = u.moves || ''; this.calmTaps = u.calm !== false;
     this.view.target = u.target; this.view.vel = (u.angle - this.view.angle) * 2; this.view.pulse = 1;
-    this.ended = false; this.failT = 0; this.winT = 0; this.state = 'play'; this.stranded = false; this.strandAcc = 0; this.stillT = 0;
+    this.ended = false; this.failT = 0; this.winT = 0; this.state = 'play'; this.stranded = false; this.strandAcc = 0; this.stillT = 0; this.sinceTap = 0;
     this.fx.clear(); this.show('hud'); this.updateHud();
     if (quiet) return;
     this.clearGuide();
@@ -973,7 +973,10 @@
     if (this.stranded) { this.failT += dt; if (this.failT > 1.6) this.lose('blocked'); }
     else this.failT = 0;
     // a still board after par taps with cups still open: offer the hint and restart bar
-    var still = Math.abs(this.view.target - this.view.angle) < 0.02 && sim.kineticEnergy() < 4e-5;
+    // settled = the turn is done and the liquid has stopped, or has kept moving for as long as the
+    // solver ever waits after a tap (260 steps), so boards with a liquid that never quite rests still settle
+    this.sinceTap = (this.sinceTap || 0) + dt;
+    var still = Math.abs(this.view.target - this.view.angle) < 0.02 && (sim.kineticEnergy() < 4e-5 || this.sinceTap > 4.4);
     this.stillT = still ? (this.stillT || 0) + dt : 0;
     // Surprise me plays its own solution: one tap each time the liquid settles
     if (this.auto && still && this.stillT > 0.6) {
