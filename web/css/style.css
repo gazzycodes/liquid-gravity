@@ -135,7 +135,7 @@ body.playing .tap-hint { opacity: .28; }
 @keyframes flash { 0% { opacity: 1; transform: scale(1.25); } 100% { opacity: .28; transform: scale(1); } }
 
 /* overlays */
-#overlay-result, #overlay-settings, #overlay-skins, #overlay-weekly, #overlay-maker, #overlay-intro, #overlay-replay, #overlay-hintask, #overlay-mkhelp, #overlay-mkex, #overlay-howto { align-items: center; justify-content: center; background: rgba(3, 4, 12, .45); transition: opacity .45s; }
+#overlay-result, #overlay-settings, #overlay-skins, #overlay-weekly, #overlay-maker, #overlay-intro, #overlay-replay, #overlay-hintask, #overlay-mkhelp, #overlay-mkex, #overlay-howto, #overlay-leaders { align-items: center; justify-content: center; background: rgba(3, 4, 12, .45); transition: opacity .45s; }
 .card { width: min(88vw, 380px); padding: 28px 22px 22px; border-radius: 28px; background: rgba(14, 18, 40, .62); border: 1px solid var(--line); backdrop-filter: blur(22px) saturate(1.3); -webkit-backdrop-filter: blur(22px) saturate(1.3); text-align: center; transform: translateY(30px) scale(.96); transition: transform .5s cubic-bezier(.2, 1.4, .4, 1); box-shadow: 0 30px 80px -20px rgba(0,0,0,.8); position: relative; overflow: hidden; }
 .screen.show .card { transform: none; }
 .card h2 { margin: 6px 0 6px; font-weight: 800; font-size: 30px; letter-spacing: .02em; position: relative; }
@@ -194,7 +194,7 @@ body.guiding[data-guide=R]::after { right: 0; transform: scaleX(-1); }
 html:has(body[data-look=light]), body[data-look=light] { background: #eef3fb; }
 body[data-look=light] { --glass: rgba(255, 255, 255, .62); --line: rgba(30, 50, 90, .16); --text: #13203a; --dim: rgba(19, 32, 58, .62); }
 body[data-look=light] .pill, body[data-look=light] #stuck, body[data-look=light] #toast { background: rgba(255, 255, 255, .8); box-shadow: 0 6px 20px -10px rgba(20, 40, 80, .4); }
-body[data-look=light] #overlay-result, body[data-look=light] #overlay-settings, body[data-look=light] #overlay-skins, body[data-look=light] #overlay-weekly, body[data-look=light] #overlay-maker { background: rgba(220, 228, 244, .5); }
+body[data-look=light] #overlay-result, body[data-look=light] #overlay-settings, body[data-look=light] #overlay-skins, body[data-look=light] #overlay-weekly, body[data-look=light] #overlay-maker, body[data-look=light] #overlay-leaders { background: rgba(220, 228, 244, .5); }
 body[data-look=light] .card { background: rgba(255, 255, 255, .82); box-shadow: 0 20px 60px -20px rgba(20, 40, 80, .45); }
 body[data-look=light] #screen-levels { background: radial-gradient(120% 60% at 50% 0%, rgba(120, 160, 255, .22), transparent 70%), linear-gradient(180deg, #f5f8fd, #e4eaf5); }
 body[data-look=light] .world { background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 22%, #fff), rgba(255,255,255,.55) 55%); }
@@ -386,3 +386,74 @@ canvas.mini { position: static; display: block; width: min(70vw, 280px); height:
 #howto-dots i.on { background: var(--accent); }
 #set-howto { width: 100%; margin-top: 8px; }
 body[data-look=light] canvas.mini { background: rgba(10,20,50,.85); }
+
+/* ---- build 17: lists never hide their buttons, taps look tappable, light motion that rests ---- */
+/* any card taller than the screen scrolls instead of being cut off */
+.screen > .card:not(.result) { max-height: calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 28px); max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 28px); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+/* cards with a list: the title and the Done button stay put, only the list scrolls */
+.card.scroll-card { display: flex; flex-direction: column; overflow: hidden; }
+.card.scroll-card > * { flex: none; }
+.card.scroll-card > .scroll, #mk-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; -webkit-overflow-scrolling: touch; margin: 0 -8px; padding: 4px 8px 16px; -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 8px, #000 calc(100% - 20px), transparent); mask-image: linear-gradient(180deg, transparent 0, #000 8px, #000 calc(100% - 20px), transparent); }
+#overlay-settings .scroll { display: flex; flex-direction: column; gap: 10px; }
+#overlay-settings .card > .btn.primary, #overlay-skins .card > .btn.primary, #overlay-weekly .card > .btn.primary { margin-top: 10px; }
+
+/* title buttons carry their names, so nothing is a mystery icon */
+.icon-row { gap: 20px; margin-top: 6px; }
+.lab-btn { display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--dim); font-size: 11.5px; font-weight: 500; letter-spacing: .04em; transition: transform .12s ease; }
+.lab-btn:active { transform: scale(.92); }
+.lab-btn:active .icon-btn { background: color-mix(in srgb, var(--accent) 24%, transparent); border-color: var(--accent); }
+.lab-btn small { font-size: 11.5px; }
+body[data-look=light] .lab-btn { color: rgba(20, 30, 60, .7); }
+
+/* game buttons say what they do */
+.icon-btn .cap { position: absolute; top: calc(100% + 5px); left: 50%; transform: translateX(-50%); font-size: 10.5px; font-weight: 500; letter-spacing: .06em; color: var(--dim); white-space: nowrap; pointer-events: none; }
+.undo, .hintb { bottom: calc(env(safe-area-inset-bottom) + 2.2vh + 16px); }
+
+/* things you can tap look like buttons, and answer when pressed */
+.mk-row button { color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); font-weight: 800; }
+.toggle, .seg button, .mk-row button, .shop-row, .skin { transition: transform .12s ease, filter .12s ease, background-color .2s ease, border-color .2s ease; }
+.toggle:active, .seg button:active, .mk-row button:active { transform: scale(.96); }
+button:active:not(:disabled) { filter: brightness(1.18); }
+.toggle i { box-shadow: inset 0 0 0 1px rgba(255,255,255,.18); }
+.toggle:not(.on) i::after { background: rgba(255,255,255,.75); }
+input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* lists slide in once when they open; nothing loops */
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.screen.show #skin-grid > *, .screen.show #weekly-list > *, .screen.show #mk-list > *, .screen.show #mkex-list > *, .screen.show #overlay-settings .scroll > * { animation: rise .32s ease-out backwards; }
+.screen.show #skin-grid > :nth-child(2), .screen.show #weekly-list > :nth-child(2), .screen.show #mk-list > :nth-child(2), .screen.show #mkex-list > :nth-child(2), .screen.show #overlay-settings .scroll > :nth-child(2) { animation-delay: .03s; }
+.screen.show #skin-grid > :nth-child(3), .screen.show #weekly-list > :nth-child(3), .screen.show #mk-list > :nth-child(3), .screen.show #mkex-list > :nth-child(3), .screen.show #overlay-settings .scroll > :nth-child(3) { animation-delay: .06s; }
+.screen.show #skin-grid > :nth-child(n+4), .screen.show #weekly-list > :nth-child(n+4), .screen.show #mk-list > :nth-child(n+4), .screen.show #mkex-list > :nth-child(n+4), .screen.show #overlay-settings .scroll > :nth-child(n+4) { animation-delay: .09s; }
+
+/* battery: glows and shines run a few times when a screen opens, then rest; hidden screens never animate */
+.logo span, .logo span::after, .btn.play::after { animation-iteration-count: 2 !important; }
+.btn.play { animation-iteration-count: 3 !important; }
+.node.current { animation-iteration-count: 4 !important; }
+.node .liq::before { animation-iteration-count: 2 !important; }
+.intro-sw::after { animation-iteration-count: 2 !important; }
+.screen:not(.show) .logo span, .screen:not(.show) .logo span::after, .screen:not(.show) .btn.play, .screen:not(.show) .btn.play::after, .screen:not(.show) .node, .screen:not(.show) .node .liq::before, .screen:not(.show) .burst { animation: none !important; }
+.screen:not(.show) *, .screen:not(.show) *::before, .screen:not(.show) *::after { animation-play-state: paused !important; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01s !important; animation-iteration-count: 1 !important; transition-duration: .01s !important; } }
+
+/* leaderboards and account */
+#overlay-leaders .card > .btn { width: 100%; margin-top: 8px; }
+.seg.tabs { width: 100%; margin: 6px 0 10px; }
+.seg.tabs button { flex: 1; padding: 9px 6px; }
+#lb-note { margin: 0 0 8px; min-height: 1.3em; }
+.lb-row { display: flex; align-items: center; gap: 10px; padding: 11px 12px; border-radius: 14px; background: var(--glass); border: 1px solid var(--line); margin-bottom: 6px; text-align: left; }
+.lb-row.me { border-color: var(--accent); box-shadow: 0 0 14px -6px var(--accent); }
+.lb-rank { width: 26px; text-align: center; font-size: 15px; color: var(--dim); }
+.lb-row:nth-child(1) .lb-rank { color: #ffd66b; } .lb-row:nth-child(2) .lb-rank { color: #d7e2f0; } .lb-row:nth-child(3) .lb-rank { color: #e0a37a; }
+.lb-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.lb-row small { color: var(--dim); font-weight: 500; white-space: nowrap; }
+.lb-empty, .lb-mine { margin: 10px 4px; }
+.account-row { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: 16px; background: var(--glass); border: 1px solid var(--line); text-align: left; font-size: 14px; color: var(--dim); }
+.account-row .btn { width: 100%; padding: 11px 14px; font-size: 15px; }
+.board-link { color: #9eeaff; background: rgba(47, 216, 255, .1); border: 1px solid rgba(47, 216, 255, .35); }
+.board-link svg { fill: none; stroke: #9eeaff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; width: 15px; height: 15px; }
+#overlay-result.fail .board-link.show { display: flex; }
+body[data-look=light] .board-link { color: #0a6a88; }
+body[data-look=light] .board-link svg { stroke: #0a6a88; }
+.icon-row { gap: 14px; }
+#btn-lb-signin.hide { display: none; }
+.account-row .btn { color: var(--text); }

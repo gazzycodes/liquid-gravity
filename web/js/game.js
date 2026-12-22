@@ -70,7 +70,7 @@
     });
     s.best = best; s.stars = stars; s.unlocked = open; s.order = now;
   }
-  function saveSave(s) { try { localStorage.setItem(SAVE_KEY, JSON.stringify(s)); } catch (e) { } }
+  function saveSave(s) { try { localStorage.setItem(SAVE_KEY, JSON.stringify(s)); } catch (e) { } if (LG.cloud) LG.cloud.pushSoon(s); }
   Game.prototype.saveNow = function () { saveSave(this.save); };
 
   // ---------- level transforms for the daily level ----------
@@ -158,7 +158,7 @@
     this.view = { angle: 0, target: 0, vel: 0, scale: 40, ox: 0, oy: 0, cx: 8, cy: 8, pulse: 0 };
     this.renderScale = Math.min(root.devicePixelRatio || 1, 2);
     this.frameTimes = [];
-    this.bindUI();
+    this.bindUI(); this.bindCloud();
     this.maker = new LG.Maker(this);
     this.rec = new LG.Recorder(); this.replay = new LG.Replay(this);
     this.howto = new LG.HowTo(this); this.introView = new LG.MiniView($('intro-canvas'));
@@ -221,7 +221,7 @@
   };
 
   Game.prototype.show = function (id) {
-    ['screen-title', 'screen-levels', 'hud', 'overlay-result', 'overlay-settings', 'overlay-skins', 'overlay-weekly', 'screen-maker', 'overlay-maker'].forEach(function (s) {
+    ['screen-title', 'screen-levels', 'hud', 'overlay-result', 'overlay-settings', 'overlay-skins', 'overlay-weekly', 'overlay-leaders', 'screen-maker', 'overlay-maker'].forEach(function (s) {
       $(s).classList.toggle('show', s === id || (id === 'overlay-result' && s === 'hud'));
     });
     document.body.classList.toggle('playing', id === 'hud');
@@ -358,7 +358,12 @@
       });
       sec.appendChild(path); wrap.appendChild(sec);
     });
-    if (scrollTo) setTimeout(function () { wrap.scrollTop = Math.max(0, scrollTo.offsetTop - 20); }, 30);
+    if (scrollTo) setTimeout(function () {
+      var top = wrap.getBoundingClientRect().top, sec = scrollTo.closest('.world') || scrollTo;
+      var secY = sec.getBoundingClientRect().top - top + wrap.scrollTop, nodeY = scrollTo.getBoundingClientRect().top - top + wrap.scrollTop;
+      // keep the world's own heading on screen when the level is near its top
+      wrap.scrollTop = Math.max(0, nodeY - secY < wrap.clientHeight * 0.55 ? secY - 8 : nodeY - wrap.clientHeight * 0.35);
+    }, 30);
   };
 
   Game.prototype.playLevel = function (i) {
@@ -463,7 +468,7 @@
     $('btn-res-share').textContent = 'Share'; $('btn-res-share').style.display = r.k ? '' : 'none';
     $('btn-res-next').textContent = 'Home';
     $('overlay-result').classList.add('fail');
-    this.show('overlay-result'); $('btn-undo').classList.add('hide');
+    this.show('overlay-result'); $('btn-undo').classList.add('hide'); this.postScore(); this.boardLink();
     // one ad per run buys three more spare taps
     $('btn-res-continue').classList.toggle('show', !r.continued && LG.ads.mode() === 'ready');
   };
@@ -484,7 +489,7 @@
 
   Game.prototype.leaveRun = function () {
     var r = this.run, e = this.save.endless;
-    if (r && !r.over && r.k > e.best) { e.best = r.k; saveSave(this.save); }
+    if (r && !r.over && r.k > e.best) { e.best = r.k; saveSave(this.save); this.postScore('endless'); }
     this.startTitle();
   };
 
@@ -600,9 +605,10 @@
 
   Game.prototype.openSettings = function () {
     var v = ''; try { v = root.AndroidBridge && root.AndroidBridge.version ? root.AndroidBridge.version() : ''; } catch (e) { }
-    $('set-version').textContent = 'Liquid Gravity' + (v ? ' ' + v : '') + ' · by URUJ Labs';
+    var bn = v ? String(v).split('.').pop() : '';
+    $('set-version').textContent = 'Liquid Gravity' + (bn ? ' · Build ' + bn : '') + ' · by URUJ Labs';
     $('set-privacy').classList.toggle('hide', !LG.ads.privacyRequired());
-    this.refreshSettings(); $('overlay-settings').classList.add('show'); };
+    this.refreshSettings(); this.refreshAccount(); $('overlay-settings').classList.add('show'); };
   Game.prototype.refreshSettings = function () {
     $('set-sound').classList.toggle('on', this.save.sound);
     $('set-music').classList.toggle('on', this.save.music);
@@ -753,6 +759,12 @@
   Game.prototype.frame = function (ts) {
     if (!this.running) return;
     requestAnimationFrame(this._loop);
+    // battery: screens that cover the board draw nothing; the title draws at 30 fps,
+    // and a board that has gone still drops to 20 fps until something moves again.
+    // Skipped frames return at once, so they cost next to nothing.
+    if (this.state === 'levels' || this.state === 'maker') { this.idleT = 0; this.last = ts; return; }
+    var gap = this.state === 'title' ? 33 : ((this.idleT || 0) > 1.5 ? 50 : 0);
+    if (gap && ts - this.last < gap - 4) return;
     var dt = Math.min(0.05, Math.max(0.001, (ts - this.last) / 1000)); this.last = ts;
     this.time += dt;
     this.trackPerf(dt);
@@ -793,7 +805,11 @@
       for (var q = 0; q < n; q++) { var sp = sim.vx[q] * sim.vx[q] + sim.vy[q] * sim.vy[q]; if (sp > 0.0016) { fast++; cx += sim.x[q]; ft[sim.t[q]]++; } }
       var amt = this.state === 'play' || this.state === 'result' ? Math.min(1, fast / 260) : 0;
       this.audio.flow(amt, fast ? clamp((cx / fast) / sim.W * 2 - 1, -1, 1) * 0.6 : 0, ft[2] > ft[0] && ft[2] > ft[1] ? 2 : (ft[1] > ft[0] ? 1 : 0));
+      this.lastFast = fast;
     }
+    // how long the board has been still: no turning, no fast liquid, no sparks
+    var calm = (this.state === 'play' || this.state === 'paused' || this.state === 'result') && Math.abs(v.target - v.angle) < 0.002 && Math.abs(v.vel) < 0.01 && !this.lastFast && !this.fx.n;
+    this.idleT = calm ? (this.idleT || 0) + dt : 0;
   };
 
   Game.prototype.trackPerf = function (dt) {
@@ -1036,7 +1052,7 @@
     var starEls = document.querySelectorAll('#res-stars svg');
     starEls.forEach(function (el) { el.setAttribute('class', ''); });
     $('overlay-result').classList.remove('fail');
-    this.show('overlay-result');
+    this.show('overlay-result'); this.postScore(); this.boardLink();
     $('btn-undo').classList.add('hide');
     for (var s = 0; s < 3; s++) (function (s) {
       setTimeout(function () { if (s < stars) { starEls[s].setAttribute('class', 'on'); self.audio.star(s); haptic(20, 120 + s * 50); } }, 450 + s * 260);
@@ -1068,7 +1084,7 @@
     $('btn-res-next').textContent = this.mode === 'level' ? 'Levels' : this.mode === 'custom' ? 'Back' : 'Home';
     if (this.mode === 'endless') $('btn-res-share').style.display = 'none';
     $('overlay-result').classList.add('fail');
-    this.show('overlay-result');
+    this.show('overlay-result'); this.boardLink();
     $('btn-undo').classList.add('hide');
   };
 
@@ -1099,6 +1115,129 @@
       if (navigator.share) { navigator.share({ text: text }); return; }
       navigator.clipboard.writeText(text); this.toast('Copied to clipboard', 1500);
     } catch (e) { }
+  };
+
+  // ---------- Google sign-in, cloud save and leaderboards ----------
+  var BOARD_INFO = {
+    daily: { low: true, unit: ['tap', 'taps'], empty: 'Nobody has finished today\'s drop yet. Be the first.' },
+    weekly: { low: true, unit: ['tap', 'taps'], empty: 'Finish all five weekly levels to get a total on this board.' },
+    endless: { low: false, unit: ['level', 'levels'], empty: 'No runs on the board yet.' }
+  };
+  Game.prototype.boardKey = function (kind) {
+    if (kind === 'daily') return 'daily-' + dayIndex();
+    if (kind === 'weekly') return 'weekly-' + weekIndex();
+    return 'endless';
+  };
+  // the player's own score for a board, if they have one
+  Game.prototype.myScore = function (kind) {
+    if (kind === 'daily') return this.save.daily[dayIndex()];
+    if (kind === 'endless') return this.save.endless.best || undefined;
+    var wk = this.weekly(), lv = weeklyLevels(wk.w), sum = 0, all = true;
+    lv.forEach(function (l, k) { if (wk.best[k] === undefined) all = false; else sum += wk.best[k]; });
+    return all ? sum : undefined;
+  };
+  Game.prototype.postScore = function (kind) {
+    if (!LG.cloud || !LG.cloud.user()) return;
+    var self = this, kinds = kind ? [kind] : (this.mode === 'daily' || this.mode === 'weekly' || this.mode === 'endless' ? [this.mode] : []);
+    kinds.forEach(function (k) { var sc = self.myScore(k); if (sc !== undefined) LG.cloud.submit(self.boardKey(k), sc); });
+  };
+  Game.prototype.boardLink = function () {
+    var on = LG.cloud && LG.cloud.available() && (this.mode === 'daily' || this.mode === 'weekly' || this.mode === 'endless');
+    var b = $('btn-res-board'); b.classList.toggle('show', !!on);
+    if (on) b.querySelector('span').textContent = LG.cloud.user() ? 'See the leaderboard' : 'Put your score on the leaderboard';
+  };
+  Game.prototype.signIn = function (then) {
+    var self = this;
+    if (!LG.cloud || !LG.cloud.available()) { this.toast('Sign-in works in the Android app.', 2200); return; }
+    this.toast('Opening Google sign-in…', 1500);
+    LG.cloud.signIn(function (r) {
+      if (!r.ok) {
+        if (r.why !== 'cancelled') self.toast('Sign-in didn\'t work. Check your connection and try again.', 2800);
+        return;
+      }
+      // join this phone's progress with the copy in the cloud, then back up the result
+      LG.cloud.pull(function (p) {
+        if (p.ok && p.save) {
+          try {
+            var remote = JSON.parse(p.save);
+            remote.best = remote.best || {}; remote.stars = remote.stars || {}; remote.unlocked = remote.unlocked || 1;
+            migrateOrder(remote);
+            LG.cloud.merge(self.save, remote);
+            self.refreshUnlock && self.refreshUnlock();
+          } catch (e) { }
+        }
+        saveSave(self.save); LG.cloud.pushNow(self.save);
+        ['daily', 'weekly', 'endless'].forEach(function (k) { self.postScore(k); });
+        var u = LG.cloud.user();
+        self.toast('Signed in' + (u && u.name ? ' as ' + u.name : '') + '. Your progress is backed up.', 2600);
+        self.refreshAccount();
+        if (self.state === 'title') self.startTitle();
+        if (then) then();
+      });
+    });
+  };
+  Game.prototype.refreshAccount = function () {
+    var av = LG.cloud && LG.cloud.available(), u = av && LG.cloud.user();
+    $('set-account').style.display = av ? '' : 'none';
+    $('set-account-text').textContent = u ? 'Signed in as ' + u.name + '. Your progress is backed up.' : 'Sign in to back up your progress and join the leaderboards.';
+    $('btn-account').textContent = u ? 'Sign out' : 'Sign in with Google';
+  };
+  Game.prototype.openLeaders = function (kind) {
+    kind = kind || this.lbKind || 'daily'; this.lbKind = kind;
+    document.querySelectorAll('#lb-tabs button').forEach(function (b) { b.classList.toggle('sel', b.dataset.b === kind); });
+    var self = this, info = BOARD_INFO[kind], list = $('lb-list'), note = $('lb-note'), av = LG.cloud && LG.cloud.available(), u = av && LG.cloud.user();
+    var mine = this.myScore(kind), unit = function (n) { return n + ' ' + info.unit[n === 1 ? 0 : 1]; };
+    list.innerHTML = '';
+    $('btn-lb-signin').classList.toggle('hide', !av || !!u);
+    // the main action is signing in until the player has done it
+    $('btn-lb-signin').className = 'btn ' + (u ? 'glass hide' : 'primary') + (!av ? ' hide' : '');
+    $('btn-lb-close').className = 'btn ' + (av && !u ? 'glass' : 'primary');
+    if (!av) note.textContent = 'Leaderboards work in the Android app.';
+    else if (!u) note.textContent = 'Sign in with Google to see who poured best and put your scores up. Only your first name is shown.';
+    else { note.textContent = 'Loading…'; this.postScore(kind); }
+    $('overlay-leaders').classList.add('show');
+    if (!u) return;
+    var ask = this.lbAsk = (this.lbAsk || 0) + 1;
+    LG.cloud.top(this.boardKey(kind), info.low, function (r) {
+      if (ask !== self.lbAsk) return;
+      if (!r.ok) { note.textContent = 'The board couldn\'t load. Check your connection and try again.'; return; }
+      var rows = r.rows || [], meIn = false;
+      note.textContent = kind === 'daily' ? 'Fewest taps on today\'s drop.' : kind === 'weekly' ? 'Fewest taps across all five weekly levels.' : 'Most levels in one endless run.';
+      if (!rows.length) { list.innerHTML = '<p class="dim lb-empty">' + info.empty + '</p>'; return; }
+      rows.forEach(function (row, i) {
+        var d = document.createElement('div'); d.className = 'lb-row' + (row.me ? ' me' : '');
+        if (row.me) meIn = true;
+        var name = document.createElement('span'); name.className = 'lb-name'; name.textContent = row.name + (row.me ? ' (you)' : '');
+        d.innerHTML = '<b class="lb-rank">' + (i + 1) + '</b>'; d.appendChild(name);
+        var sc = document.createElement('small'); sc.textContent = unit(row.score); d.appendChild(sc);
+        list.appendChild(d);
+      });
+      if (!meIn && mine !== undefined) {
+        var m = document.createElement('p'); m.className = 'dim lb-mine'; m.textContent = 'Your best: ' + unit(mine) + '. Not in the top ' + rows.length + ' yet.';
+        list.appendChild(m);
+      }
+    });
+  };
+  Game.prototype.closeLeaders = function () {
+    $('overlay-leaders').classList.remove('show');
+    if (this.state === 'title') this.startTitle();
+  };
+  Game.prototype.bindCloud = function () {
+    var self = this;
+    $('btn-leaders').onclick = function () { self.audio.click(); self.openLeaders(); };
+    $('btn-lb-close').onclick = function () { self.audio.click(); self.closeLeaders(); };
+    $('btn-lb-signin').onclick = function () { self.audio.click(); self.signIn(function () { self.openLeaders(); }); };
+    document.querySelectorAll('#lb-tabs button').forEach(function (b) { b.onclick = function () { self.audio.click(); self.openLeaders(b.dataset.b); }; });
+    $('btn-account').onclick = function () {
+      self.audio.click();
+      if (LG.cloud.user()) { LG.cloud.pushNow(self.save); LG.cloud.signOut(); self.toast('Signed out. Your progress stays on this phone.', 2400); self.refreshAccount(); }
+      else self.signIn();
+    };
+    $('btn-res-board').onclick = function () {
+      self.audio.click();
+      var kind = self.mode;
+      if (LG.cloud.user()) self.openLeaders(kind); else self.signIn(function () { self.openLeaders(kind); });
+    };
   };
 
   Game.prototype.openWeekly = function () {
@@ -1205,6 +1344,7 @@
     if (g.replay.close()) return true;
     if ($('overlay-skins').classList.contains('show')) { g.armed = null; $('overlay-skins').classList.remove('show'); g.startTitle(); return true; }
     if ($('overlay-weekly').classList.contains('show')) { $('overlay-weekly').classList.remove('show'); g.startTitle(); return true; }
+    if ($('overlay-leaders').classList.contains('show')) { g.closeLeaders(); return true; }
     if (g.state === 'play' || g.state === 'result' || g.state === 'paused') { g.goBack(); return true; }
     if (g.state === 'maker') { if ($('screen-maker').classList.contains('show')) g.maker.leaveEditor(); else g.startTitle(); return true; }
     if (g.state === 'levels') { g.startTitle(); return true; }

@@ -14,7 +14,7 @@ import androidx.core.content.FileProvider
 import java.io.File
 
 /** Small bridge the game calls for haptics and sharing. */
-class GameBridge(private val activity: Activity, private val ads: () -> Ads?) {
+class GameBridge(private val activity: Activity, private val ads: () -> Ads?, private val cloud: () -> Cloud?) {
     private val vibrator: Vibrator? by lazy {
         if (Build.VERSION.SDK_INT >= 31) {
             (activity.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
@@ -108,4 +108,29 @@ class GameBridge(private val activity: Activity, private val ads: () -> Ads?) {
 
     @JavascriptInterface
     fun showPrivacyOptions() { ads()?.showPrivacyOptions() }
+
+    // ---- Google sign-in, cloud save, leaderboards (see Cloud.kt) ----
+    @JavascriptInterface
+    fun cloudAvailable(): Boolean = cloud() != null
+
+    @JavascriptInterface
+    fun cloudUser(): String = try { cloud()?.user() ?: "" } catch (e: Exception) { "" }
+
+    @JavascriptInterface
+    fun cloudSignIn(id: Int) { cloud()?.signIn(id) }
+
+    @JavascriptInterface
+    fun cloudSignOut() { cloud()?.signOut() }
+
+    @JavascriptInterface
+    fun cloudSubmit(id: Int, board: String, score: Int, name: String) { cloud()?.submit(id, board, score, name) }
+
+    @JavascriptInterface
+    fun cloudTop(id: Int, board: String, lowFirst: Boolean, limit: Int) { cloud()?.top(id, board, lowFirst, limit) }
+
+    @JavascriptInterface
+    fun cloudPush(id: Int, save: String) { cloud()?.push(id, save) }
+
+    @JavascriptInterface
+    fun cloudPull(id: Int) { cloud()?.pull(id) }
 }

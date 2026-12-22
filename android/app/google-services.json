@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "505500199013",
+    "project_id": "liquid-gravity",
+    "storage_bucket": "liquid-gravity.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:505500199013:android:b88ae6f8d9c06f20d9be8c",
+        "android_client_info": {
+          "package_name": "com.uruj.liquidgravity"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCVXxgzZHStCCWETUFw_MSiiLJbF187tok"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
