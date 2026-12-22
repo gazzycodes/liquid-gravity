@@ -1,8 +1,9 @@
 // The in-game game over ("No taps can fill every cup from here") comes from the coach
-// (web/js/coachworker.js): no win within 8 taps from the board as it stands. This check plays each
-// level into stuck spots the way players do (the route too fast, too slow, random taps), asks the
-// coach exactly as the game does, and whenever the coach says "no way", searches again deeper
-// (10 taps, more nodes). A win found there is a wrong game over and must be 0.
+// (web/js/coachworker.js) only when every board reachable from here was tried and none wins; when the
+// search runs out of room it can still say "no way in the next N taps" on the Stuck bar. This check
+// plays each level into stuck spots the way players do (the route too fast, too slow, random taps),
+// asks the coach exactly as the game does, and checks each verdict with an exact search that merges
+// no boards. wrongGameOver and wrongFar must be 0.
 // Usage: node tools/check_coach.js <from> <to> [levels file]
 'use strict';
 global.window = global; global.LG = {};
@@ -28,13 +29,19 @@ function play(def, taps, gap) {
   if (sim.impossible()) return null; // the game shows its own card for that
   return { sim, view };
 }
-function search(st, depth, nodes) {
-  const s = LG.Solver.Search.from(st.sim.clone(), st.view, depth, nodes);
+function search(st, depth, nodes, exact) {
+  const s = LG.Solver.Search.from(st.sim.clone(), st.view, depth, nodes, exact);
   while (!s.step(2000));
   return s;
 }
+// the coach's verdict, worked out exactly as js/coachworker.js does
+function coach(st) {
+  const s = search(st, 40, 600), r = s.result || {};
+  const won = r.par !== null && r.par !== undefined, proven = !won && !r.tooBig && !r.cut;
+  return { s, won, proven, clear: won || proven ? 0 : (r.tooBig ? s.depth - 1 : s.depth) };
+}
 const a = +(process.argv[2] || 0), b = +(process.argv[3] || LEVELS.length - 1);
-let asked = 0, noWay = 0, wrong = 0, tooBig = 0, wins = 0, verifyBig = 0;
+let asked = 0, wins = 0, gameOver = 0, wrong = 0, far = 0, wrongFar = 0, unknown = 0, verifyBig = 0;
 // STRIDE=n checks every nth board (the endless pool's boards are big, and each proof takes minutes)
 const STRIDE = Math.max(1, +(process.env.STRIDE || 1));
 for (let i = a; i <= b && i < LEVELS.length; i += STRIDE) {
@@ -48,15 +55,24 @@ for (let i = a; i <= b && i < LEVELS.length; i += STRIDE) {
   for (const t of tries) {
     const st = play(def, t.taps, t.gap); if (!st) continue;
     asked++;
-    const s = search(st, 8, 600), r = s.result || {};
-    if (r.par !== null && r.par !== undefined) { wins++; continue; }
-    if (r.tooBig) { tooBig++; continue; }
-    noWay++;
-    const v = search(st, 10, 2000), vr = v.result || {};
-    if (vr.par !== null && vr.par !== undefined) { wrong++; console.log('WRONG GAME OVER', i + 1, def.name, t.why, t.taps, 'deeper win', vr.path); }
-    else if (vr.tooBig) verifyBig++;
-    console.log('level', i + 1, def.name || '', t.why, t.taps, 'no way (coach nodes ' + s.nodes + ', deeper ' + v.nodes + (vr.tooBig ? ' too big' : '') + ')');
+    const c = coach(st);
+    if (c.won) { wins++; continue; }
+    if (c.proven) {
+      // a game over: search again with an exact key (half-tile bins, true counts), which merges nothing
+      gameOver++;
+      const v = search(st, 40, 4000, true), vr = v.result || {};
+      if (vr.par !== null && vr.par !== undefined) { wrong++; console.log('WRONG GAME OVER', i + 1, def.name, t.why, t.taps, 'exact search wins', vr.path); }
+      else if (vr.tooBig) verifyBig++;
+      console.log('level', i + 1, def.name || '', t.why, t.taps, 'game over (coach nodes ' + c.s.nodes + ', exact ' + v.nodes + (vr.tooBig ? ' too big' : ' agrees') + ')');
+    } else if (c.clear >= 6) {
+      // "no way in the next N taps": an exact search to N taps must find no win either
+      far++;
+      const v = search(st, c.clear, 4000, true), vr = v.result || {};
+      if (vr.par !== null && vr.par !== undefined) { wrongFar++; console.log('WRONG FAR', i + 1, def.name, t.why, t.taps, 'clear', c.clear, 'exact wins', vr.path); }
+      else if (vr.tooBig) verifyBig++;
+      console.log('level', i + 1, def.name || '', t.why, t.taps, 'no way in ' + c.clear + ' (exact ' + v.nodes + (vr.tooBig ? ' too big' : ' agrees') + ')');
+    } else unknown++;
   }
   console.log('level', i + 1, 'done');
 }
-console.log(JSON.stringify({ a, b, asked, wins, noWay, wrongGameOver: wrong, coachGaveUp: tooBig, deeperGaveUp: verifyBig }));
+console.log(JSON.stringify({ a, b, asked, wins, gameOver, wrongGameOver: wrong, far, wrongFar, unknown, exactGaveUp: verifyBig }));

@@ -212,7 +212,7 @@
     this.fx.clear();
     this.view.angle = this.view.target = 0; this.view.vel = 0; this.view.pulse = 0;
     this.taps = 0; this.ended = false; this.failT = 0; this.winT = 0; this.acc = 0; this.stranded = false; this.strandAcc = 0; this.stillT = 0; this.sinceTap = 0;
-    this.undoStack = []; this.moves = ''; this.winnable = { '': true }; this.pendingHint = false; this.auto = null; this.calmTaps = true;
+    this.undoStack = []; this.moves = ''; this.winnable = { '': true }; this.pendingHint = false; this.auto = null; this.calmTaps = true; this.far = null;
     $('stuck').classList.remove('show'); document.body.classList.remove('stuck-on'); this._nudge = false;
     if (this.coach) this.coach.reset();
     $('btn-hint').classList.remove('wait');
@@ -537,7 +537,10 @@
     $('btn-hint').classList.toggle('hide', this.state !== 'play' || !canHint);
     // the Stuck bar only names what this board offers
     var open = this.hintKey === this.levelKey(), adm = LG.ads.mode();
-    $('stuck-text').textContent = !canHint ? 'Stuck? Try a fresh start.' : this.mode === 'endless' ? 'Stuck? A hint or a restart costs 1 spare tap.' :
+    var far = this.far && this.far.moves === this.moves && this.mode !== 'endless';
+    this.farBack = far ? this.backToWinnable() : 0; if (this.farBack >= this.taps) this.farBack = 0;
+    $('btn-stuck-restart').textContent = this.farBack ? 'Back ' + this.farBack + (this.farBack === 1 ? ' tap' : ' taps') : 'Restart';
+    $('stuck-text').textContent = far ? 'No way in the next ' + this.far.clear + ' taps. ' + (this.farBack ? 'Go back to your last winnable tap?' : 'Start again?') : !canHint ? 'Stuck? Try a fresh start.' : this.mode === 'endless' ? 'Stuck? A hint or a restart costs 1 spare tap.' :
       open || adm === 'free' ? 'Stuck? The bulb shows which side to tap next.' : this.save.freeHints > 0 ? 'Stuck? Tap the bulb. You have ' + this.save.freeHints + ' free ' + (this.save.freeHints === 1 ? 'hint' : 'hints') + '.' : 'Stuck? Hints for a level cost a short ad or 20 drops.';
     // what the bulb costs, on the bulb itself
     var badge = $('hint-badge'), bt = '';
@@ -585,7 +588,7 @@
     $('btn-weekly-close').onclick = function () { self.audio.click(); $('overlay-weekly').classList.remove('show'); self.startTitle(); };
     $('shop-freeze').onclick = function () { self.buyFreeze(); };
     $('btn-hud-restart').onclick = function () { self.audio.click(); self.restart(); };
-    $('btn-stuck-restart').onclick = function () { self.audio.click(); self.restart(); };
+    $('btn-stuck-restart').onclick = function () { self.audio.click(); if (self.farBack) { self.backN = self.farBack; self.undoBack(); } else self.restart(); };
     $('btn-intro-ok').onclick = function () { self.closeIntro(); };
     // a tap beside the card closes it too, the same as Got it
     $('overlay-intro').onclick = function (e) { if (e.target === $('overlay-intro')) self.closeIntro(); };
@@ -758,6 +761,12 @@
     if (c.state !== 'win') $('btn-hint').classList.remove('wait');
     if (c.state === 'unknown' && this.pendingHint && c.moves === this.moves) { this.pendingHint = false; this.toast('No short way found from here. Undo a tap or start again.', 3000); }
     if (c.state === 'noway' && c.moves === this.moves && this.state === 'play' && !this.ended && !this.def.noCard) this.lose('noway');
+    // no way within the next few taps, but not proven impossible: a way back, not a game over
+    if (c.state === 'far' && c.moves === this.moves && this.state === 'play' && !this.ended) {
+      this.far = { moves: c.moves, clear: c.clear };
+      if (this.pendingHint) { this.pendingHint = false; this.toast('No way in the next ' + c.clear + ' taps from here. Go back a few taps or start again.', 3200); }
+      this.updateHud();
+    }
   };
   // how many taps back the last board that could still be won is (0: none within reach)
   Game.prototype.backToWinnable = function () {
@@ -1001,6 +1010,7 @@
 
   Game.prototype.nudgeOn = function () {
     var par = this.def && this.def.par;
+    if (this.state === 'play' && this.far && this.far.moves === this.moves && this.mode !== 'endless') return true;
     return this.state === 'play' && !!par && (this.taps >= par + 4 || (this.taps >= par && (this.stillT || 0) > 6));
   };
 

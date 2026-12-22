@@ -39,7 +39,7 @@
     var id = ++this.id, v = g.view;
     this.cur = { id: id, moves: moves, state: 'busy', t0: Date.now() };
     try {
-      w.postMessage({ coach: { id: id, snap: g.sim.snapshot(), view: { angle: v.angle, target: v.target, vel: v.vel }, depth: 8, maxNodes: 600, ms: 180000 } });
+      w.postMessage({ coach: { id: id, snap: g.sim.snapshot(), view: { angle: v.angle, target: v.target, vel: v.vel }, depth: 40, maxNodes: 600, ms: 180000 } });
     } catch (e) { this.cur.state = 'off'; }
   };
   Coach.prototype.answer = function (d) {
@@ -48,6 +48,7 @@
     c.nodes = d.nodes;
     if (d.path !== null && d.path !== undefined) { c.state = 'win'; c.path = d.path; }
     else if (d.noWay) c.state = 'noway';
+    else if (d.clear >= 6) { c.state = 'far'; c.clear = d.clear; }
     else c.state = 'unknown';
     try { console.info('LG coach ' + c.state + ' ' + (c.path || '') + ' nodes ' + d.nodes + ' ms ' + (Date.now() - c.t0)); } catch (e) { }
     this.game.onCoach(c);

@@ -22,7 +22,8 @@
   }
   // fine: one-tile bins and small counts, for the in-game coach, whose "no way" has to be right
   function key(sim, view, fine) {
-    var o = ((Math.round(view.target / HALF) % 4) + 4) % 4, g = {}, ks = [], b = fine ? 1 : 2, q = fine ? 8 : 40;
+    // exact (checks only): half-tile bins and true counts, to test that the coach's key loses nothing
+    var o = ((Math.round(view.target / HALF) % 4) + 4) % 4, g = {}, ks = [], b = fine === 'exact' ? 0.5 : fine ? 1 : 2, q = fine === 'exact' ? 1 : fine ? 8 : 40;
     for (var i = 0; i < sim.n; i++) {
       var kk = (Math.floor(sim.x[i] / b) * 64 + Math.floor(sim.y[i] / b)) * 4 + sim.t[i];
       if (g[kk] === undefined) { g[kk] = 0; ks.push(kk); }
@@ -30,6 +31,8 @@
     }
     ks.sort(function (a, b) { return a - b; });
     var parts = [o, sim.cups.map(function (c) { return c.sealed ? 1 : 0; }).join('')];
+    // stone made by lava meeting water changes the room, so the coach's key includes the walls
+    if (fine && sim.tiles) parts.push(Array.prototype.join.call(sim.tiles, ''));
     for (var j = 0; j < ks.length; j++) parts.push(ks[j] + ':' + Math.round(g[ks[j]] / q));
     return parts.join(',');
   }
@@ -55,9 +58,9 @@
     this.seen = {}; this.seen[key(sim, view)] = 1;
   }
   // A search that starts from a board in play (the in-game coach): same rules, finer state key.
-  Search.from = function (sim, view, maxDepth, maxNodes) {
+  Search.from = function (sim, view, maxDepth, maxNodes, exact) {
     var s = Object.create(Search.prototype);
-    s.maxDepth = maxDepth || 8; s.maxNodes = maxNodes || 600; s.fine = true;
+    s.maxDepth = maxDepth || 8; s.maxNodes = maxNodes || 600; s.fine = exact ? 'exact' : true;
     s.nodes = 0; s.depth = 1; s.done = false; s.result = null;
     var v = { angle: view.angle, target: view.target, vel: view.vel };
     var r0 = settle(sim, v, 240);
@@ -66,7 +69,7 @@
     if (r0 === 'dead') { s.done = true; s.result = { par: null, nodes: 0, dead: true }; return s; }
     s.frontier = [{ sim: sim, view: v, path: '' }];
     s.next = []; s.fi = 0; s.dir = 0;
-    s.seen = {}; s.seen[key(sim, v, true)] = 1;
+    s.seen = {}; s.seen[key(sim, v, s.fine)] = 1;
     return s;
   };
   Search.prototype.progress = function () {
@@ -80,7 +83,7 @@
     while (!this.done && Date.now() - t0 < ms) {
       if (this.fi >= this.frontier.length) {
         // end of a layer
-        if (!this.next.length || this.depth >= this.maxDepth) { this.done = true; this.result = { par: null, nodes: this.nodes, best: this.best }; break; }
+        if (!this.next.length || this.depth >= this.maxDepth) { this.done = true; this.result = { par: null, nodes: this.nodes, best: this.best, cut: this.next.length > 0, depth: this.depth }; break; }
         this.frontier = this.next; this.next = []; this.fi = 0; this.dir = 0; this.depth++;
         continue;
       }

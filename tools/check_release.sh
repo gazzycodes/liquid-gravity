@@ -17,16 +17,21 @@ LEVELS=web/js/endless.js node tools/check_tree.js 0 $E 6 > "$OUT/e.log" 2>&1 &
 wait
 SP=$(node -e "console.log(require('./tools/surprise_defs.js').length - 1)")
 LEVELS=tools/surprise_defs.js node tools/check_tree.js 0 $SP 6 > "$OUT/sp.log" 2>&1 &
-LEVELS=tools/surprise_defs.js node tools/check_coach.js 0 $SP > "$OUT/coach5.log" 2>&1 &
-LEVELS=web/js/endless.js node tools/check_coach.js 0 $E > "$OUT/coach6.log" 2>&1 &
 node tools/check_stranded.js 0 $N > "$OUT/s.log" 2>&1
 node tools/check_codes.js 12 > "$OUT/codes.log" 2>&1
 node tools/check_demos.js > "$OUT/demos.log" 2>&1
+node tools/check_autoplay.js > "$OUT/autoplay.log" 2>&1
 C1=$((N / 4)); C2=$((N / 2)); C3=$((3 * N / 4))
 node tools/check_coach.js 0 $C1 > "$OUT/coach1.log" 2>&1 &
 node tools/check_coach.js $((C1 + 1)) $C2 > "$OUT/coach2.log" 2>&1 &
 node tools/check_coach.js $((C2 + 1)) $C3 > "$OUT/coach3.log" 2>&1 &
 node tools/check_coach.js $((C3 + 1)) $N > "$OUT/coach4.log" 2>&1 &
+wait
+LEVELS=tools/surprise_defs.js node tools/check_coach.js 0 $((SP / 2)) > "$OUT/coach5.log" 2>&1 &
+LEVELS=tools/surprise_defs.js node tools/check_coach.js $((SP / 2 + 1)) $SP > "$OUT/coach6.log" 2>&1 &
+# endless boards are big and each verdict takes minutes, so every 4th board (staggered)
+STRIDE=4 LEVELS=web/js/endless.js node tools/check_coach.js 0 $E > "$OUT/coach7.log" 2>&1 &
+STRIDE=4 LEVELS=web/js/endless.js node tools/check_coach.js 2 $E > "$OUT/coach8.log" 2>&1 &
 wait
 FAST=$(grep "ON ROUTE FLAG" "$OUT/s.log" | awk '{print $4}' | sort -un | tr '\n' ' ')
 node tools/check_fastcards.js $FAST > "$OUT/fast.log" 2>&1
@@ -35,4 +40,5 @@ echo "stranded (refuted must be 0):"; tail -n1 "$OUT/s.log"
 echo "cards from tapping the route too fast (wrong must be 0):"; tail -n1 "$OUT/fast.log"
 echo "share codes (codeFail, replayFail, cardOff must be 0):"; tail -n1 "$OUT/codes.log"
 echo "how-to-play demos (failed must be 0):"; tail -n1 "$OUT/demos.log"
-echo "coach game overs (wrongGameOver must be 0):"; tail -qn1 "$OUT"/coach?.log
+echo "Surprise replays (fail must be 0):"; tail -n1 "$OUT/autoplay.log"
+echo "coach game overs and no-way-in-N bars (wrongGameOver and wrongFar must be 0):"; tail -qn1 "$OUT"/coach?.log
