@@ -25,13 +25,18 @@
     ' c.a = w*clamp(v_speed*9.-0.25,0.,1.); o = c; }';
 
   var NOISE = [
-    'float hash(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }',
+    // a hash on whole-number lattice points worked out in integers, so every graphics chip gets the
+    // same answer for the same point. The old float hash multiplied small rounding differences up,
+    // and on some phones two neighbouring noise cells disagreed about a shared corner, which left
+    // hard, stepped edges in the soft aurora bands.
+    'float hash(vec2 p){ highp uvec2 v = uvec2(ivec2(floor(p)) + ivec2(1048576)); highp uint h = v.x*0x8da6b343u ^ v.y*0xd8163841u;',
+    ' h ^= h >> 16u; h *= 0x7feb352du; h ^= h >> 15u; h *= 0x846ca68bu; h ^= h >> 16u; return float(h >> 8u) * (1.0/16777216.0); }',
     'float vnoise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);',
     ' return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x), f.y); }',
     'float fbm(vec2 p){ float s=0., a=0.5; for(int i=0;i<4;i++){ s+=a*vnoise(p); p=p*2.03+vec2(1.7,9.2); a*=0.5; } return s; }'
   ].join('\n');
 
-  var FS_COMP = '#version 300 es\nprecision highp float;\n' +
+  var FS_COMP = '#version 300 es\nprecision highp float;\nprecision highp int;\n' +
     'in vec2 v_uv; out vec4 o;\n' +
     'uniform sampler2D u_fluid, u_sdf, u_mat, u_heat, u_sky;\n' +
     'uniform mat3 u_s2w; uniform vec2 u_res, u_lvl, u_fluidTexel; uniform float u_time, u_angle, u_scale, u_thresh;\n' +
@@ -221,7 +226,7 @@
   // The sky behind the board: gradient and slowly drifting aurora, without the stars. It changes so
   // slowly across the screen that working it out once per 4x4 pixels and smoothing between them looks
   // the same as working it out for every pixel, at a sixteenth of the cost.
-  var FS_SKY = '#version 300 es\nprecision highp float;\n' +
+  var FS_SKY = '#version 300 es\nprecision highp float;\nprecision highp int;\n' +
     'in vec2 v_uv; out vec4 o;\n' +
     'uniform vec2 u_res; uniform float u_time; uniform int u_look; uniform vec3 u_bgA, u_bgB, u_accent;\n' +
     NOISE + '\n' +
@@ -278,12 +283,12 @@
     ' c += texture(u_tex, v_uv+u_dir*3.231).rgb*0.07; c += texture(u_tex, v_uv-u_dir*3.231).rgb*0.07;\n' +
     ' o = vec4(c,1.); }';
 
-  var FS_FINAL = '#version 300 es\nprecision highp float;\n' +
+  var FS_FINAL = '#version 300 es\nprecision highp float;\nprecision highp int;\n' +
     'in vec2 v_uv; uniform sampler2D u_scene, u_bloom, u_frost; uniform vec2 u_res; uniform float u_time, u_bloomAmt, u_fade; uniform int u_look;\n' +
     'uniform vec4 u_wave[3];\n' + // x,y (uv), radius, strength
     'uniform vec4 u_gr[16]; uniform vec2 u_ga[16]; uniform int u_gn;\n' + // glass: rect (x0,y0,x1,y1 px, y down), (corner radius px, opacity)
     'out vec4 o;\n' +
-    'float hash(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }\n' +
+    'float hash(vec2 p){ highp uvec2 v = uvec2(ivec2(floor(p)) + ivec2(1048576)); highp uint h = v.x*0x8da6b343u ^ v.y*0xd8163841u; h ^= h >> 16u; h *= 0x7feb352du; h ^= h >> 15u; h *= 0x846ca68bu; h ^= h >> 16u; return float(h >> 8u) * (1.0/16777216.0); }\n' +
     'void main(){ vec2 uv = v_uv; vec2 asp = vec2(u_res.x/u_res.y, 1.);\n' +
     ' for(int i=0;i<3;i++){ vec4 wv = u_wave[i]; if(wv.w<=0.) continue; vec2 dv = (uv-wv.xy)*asp; float r = length(dv);\n' +
     '   float band = exp(-pow((r-wv.z)*18.,2.)); uv -= normalize(dv+1e-5)/asp*band*wv.w*0.02; }\n' +
