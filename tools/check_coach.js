@@ -52,6 +52,7 @@ function coach(st) {
   return { won: false, proven, clear: proven ? 0 : clear, nodes };
 }
 
+const a = +(process.argv[2] || 0), b = +(process.argv[3] || LEVELS.length - 1);
 let asked = 0, wins = 0, gameOver = 0, wrong = 0, far = 0, wrongFar = 0, unknown = 0, verifyBig = 0, otherRoll = 0;
 // STRIDE=n checks every nth board (the endless pool's boards are big, and each proof takes minutes)
 const STRIDE = Math.max(1, +(process.env.STRIDE || 1));
