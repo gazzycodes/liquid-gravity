@@ -37,27 +37,13 @@ function plays(def, route, gap) {
 }
 const speedProof = l => [40, 90, 160, 300].every(g => plays(l, l.path, g));
 
-// harder levels from generator output
-const taken = new Set(L.map(l => key(l.map)).concat(ENDLESS.map(l => key(l.map))));
-const extra = [];
-for (const f of process.argv.slice(2)) {
-  for (const line of fs.readFileSync(f, 'utf8').split('\n')) {
-    if (!line.trim()) continue;
-    let r; try { r = JSON.parse(line); } catch (e) { continue; }
-    if (!r.path || r.robust < 3 || r.par < 4 || taken.has(key(r.map))) continue;
-    if (extra.concat(L).some(o => o.chapter === r.world && diff(o.map, r.map) < 16)) continue;
-    taken.add(key(r.map));
-    extra.push({ name: null, chapter: r.world, par: r.par, gen: true, path: r.path, cups: r.cups, map: r.map, hard: r.dead / Math.max(1, r.nodes) });
-  }
-}
-const seen = new Set(), out = [], report = [];
-const used = new Set(L.map(l => l.name));
+// first pass: each world's intro levels (two per new element) and the levels it keeps (par 3+)
+const seen = new Set(), intros = [], keptOrig = [];
 for (let w = 0; w < WORLDS; w++) {
   const lv = L.map((l, i) => Object.assign({}, l, { i })).filter(l => l.chapter === w);
   lv.forEach(l => { delete l.boss; delete l.limit; });
-  const els = [];
+  const els = [], intro = [];
   lv.forEach(l => ELEMENTS.forEach(([k, f]) => { if (f(l.map.join('')) && !seen.has(k) && !els.includes(k)) els.push(k); }));
-  const intro = [];
   if (w === 0) lv.slice(0, 3).forEach(l => intro.push(l));
   for (const k of els) {
     const f = ELEMENTS.find(e => e[0] === k)[1];
@@ -65,6 +51,49 @@ for (let w = 0; w < WORLDS; w++) {
     seen.add(k);
   }
   intro.sort((a, b) => a.i - b.i);
+  intros.push(intro); keptOrig.push(lv.filter(l => intro.includes(l) || l.par > 2));
+}
+// harder levels from generator output. Most are changed copies of existing levels (tools/gen.js
+// mutation mode). A copy close to a level that stays would repeat it, so it's left out; a copy close
+// to an easy level that's dropped takes that level's place, under a new name. A level far from
+// every other one is added as new. Each world ends up about its old size, not more than 4 over.
+const taken = new Set(L.map(l => key(l.map)).concat(ENDLESS.map(l => key(l.map))));
+const stay = [].concat.apply([], keptOrig);
+const all = L.map((l, i) => Object.assign({}, l, { i }));
+const cands = [];
+for (const f of process.argv.slice(2)) {
+  for (const line of fs.readFileSync(f, 'utf8').split('\n')) {
+    if (!line.trim()) continue;
+    let r; try { r = JSON.parse(line); } catch (e) { continue; }
+    if (!r.path || r.robust < 3 || r.par < 4 || taken.has(key(r.map))) continue;
+    taken.add(key(r.map)); cands.push(r);
+  }
+}
+// hardest first, so each dropped level is replaced by the hardest copy of it
+cands.sort((a, b) => b.par - a.par || (b.dead / Math.max(1, b.nodes)) - (a.dead / Math.max(1, a.nodes)));
+const extra = [], replaced = new Set(), size = [];
+for (let w = 0; w < WORLDS; w++) size[w] = keptOrig[w].length;
+const origSize = w => L.filter(l => l.chapter === w).length;
+for (const r of cands) {
+  const w = r.world;
+  if (stay.some(o => o.chapter === w && diff(o.map, r.map) < 16)) continue;
+  if (extra.some(o => o.chapter === w && diff(o.map, r.map) < 16)) continue;
+  const near = all.filter(o => o.chapter === w && !stay.some(s => s.i === o.i) && diff(o.map, r.map) < 16);
+  let replaces = null;
+  if (near.length) { replaces = near.find(o => !replaced.has(o.i)); if (!replaces) continue; }
+  else if (size[w] >= origSize(w) + 4) continue;
+  if (!replaces && size[w] >= origSize(w) + 4) continue;
+  if (replaces) replaced.add(replaces.i);
+  size[w]++;
+  extra.push({ name: null, chapter: w, par: r.par, gen: true, path: r.path, cups: r.cups, map: r.map, hard: r.dead / Math.max(1, r.nodes), replaces: replaces ? replaces.name : null });
+}
+const out = [], report = [];
+
+const used = new Set(L.map(l => l.name));
+for (let w = 0; w < WORLDS; w++) {
+  const lv = L.map((l, i) => Object.assign({}, l, { i })).filter(l => l.chapter === w);
+  lv.forEach(l => { delete l.boss; delete l.limit; });
+  const intro = lv.filter(l => intros[w].some(x => x.i === l.i));
   const dropped = lv.filter(l => !intro.includes(l) && l.par <= 2);
   const rest = lv.filter(l => !intro.includes(l) && l.par > 2).concat(extra.filter(e => e.chapter === w));
   rest.sort((a, b) => a.par - b.par || (a.hard || 0) - (b.hard || 0) || (a.i === undefined ? 1e9 : a.i) - (b.i === undefined ? 1e9 : b.i));
@@ -76,7 +105,7 @@ for (let w = 0; w < WORLDS; w++) {
   const names = MORE_NAMES[w].slice();
   world.forEach(l => { if (!l.name) { let n = names.shift(); while (n && used.has(n)) n = names.shift(); l.name = n || ('Level ' + (out.length + 1)); used.add(l.name); } });
   world.forEach(l => out.push(l));
-  report.push({ world: w, intro: intro.length, kept: rest.length, added: extra.filter(e => e.chapter === w).length, dropped: dropped.length, boss: boss ? boss.name + ' par ' + boss.par : 'none', pars: world.map(l => l.par).join('') });
+  report.push({ world: w, intro: intro.length, kept: rest.length, added: extra.filter(e => e.chapter === w).length, replacing: extra.filter(e => e.chapter === w && e.replaces).length, dropped: dropped.length, boss: boss ? boss.name + ' par ' + boss.par : 'none', pars: world.map(l => l.par).join('') });
 }
 const fmtCups = c => JSON.stringify(c).replace(/"(\w+)":/g, '$1: ').replace(/"/g, "'").replace(/,/g, ', ');
 let s = `/* Liquid Gravity - levels. 16x16 tiles.
