@@ -89,6 +89,8 @@ for (let i = a; i <= b && i < LEVELS.length; i += STRIDE) {
     } else if (c.clear >= 6) {
       // "no way in the next N taps": an exact search to N taps must find no win either
       far++;
+      // the game shows at most FAR_CAP taps (js/coach.js); the check proves what is shown
+      c.clear = Math.min(c.clear, 12);
       const v = search(st, c.clear, FAST ? 1500 : 4000, true, 0), vr = v.result || {};
       if (vr.par !== null && vr.par !== undefined) { wrongFar++; console.log('WRONG FAR', i + 1, def.name, t.why, t.taps, 'clear', c.clear, 'exact wins', vr.path); }
       else if (vr.tooBig) verifyBig++;

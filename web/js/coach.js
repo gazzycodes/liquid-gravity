@@ -49,10 +49,14 @@
     c.nodes = d.nodes;
     if (d.path !== null && d.path !== undefined) { c.state = 'win'; c.path = d.path; }
     else if (d.noWay) c.state = 'noway';
-    else if (d.clear >= 6) { c.state = 'far'; c.clear = d.clear; }
+    // "no way in the next N taps": the search merges boards that look alike, which is safe close by but
+    // can hide a long way round further out (the release check found a 25-tap win under a 27), so N is
+    // never shown above FAR_CAP
+    else if (d.clear >= 6) { c.state = 'far'; c.clear = Math.min(d.clear, Coach.FAR_CAP); }
     else c.state = 'unknown';
     try { console.info('LG coach ' + c.state + ' ' + (c.path || '') + ' nodes ' + d.nodes + ' ms ' + (Date.now() - c.t0)); } catch (e) { }
     this.game.onCoach(c);
   };
+  Coach.FAR_CAP = 12;
   LG.Coach = Coach;
 })(typeof window !== 'undefined' ? window : this);
