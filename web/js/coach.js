@@ -39,7 +39,7 @@
     var id = ++this.id, v = g.view;
     this.cur = { id: id, moves: moves, state: 'busy', t0: Date.now() };
     try {
-      w.postMessage({ coach: { id: id, snap: g.sim.snapshot(), view: { angle: v.angle, target: v.target, vel: v.vel }, depth: 40, maxNodes: 600, ms: 180000 } });
+      w.postMessage({ coach: { id: id, snap: g.sim.snapshot(), view: { angle: v.angle, target: v.target, vel: v.vel }, depth: 40, maxNodes: 600, rolls: 3, ms: 420000 } });
     } catch (e) { this.cur.state = 'off'; }
   };
   Coach.prototype.answer = function (d) {

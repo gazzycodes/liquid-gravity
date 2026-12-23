@@ -29,19 +29,30 @@ function play(def, taps, gap) {
   if (sim.impossible()) return null; // the game shows its own card for that
   return { sim, view };
 }
-function search(st, depth, nodes, exact) {
-  const s = LG.Solver.Search.from(st.sim.clone(), st.view, depth, nodes, exact);
+// every search starts from the coach's snapshot with the coach's random rolls (roll k as in
+// js/coachworker.js); a clone would draw new random numbers, and on fire and steam boards that alone
+// changes what happens
+function search(st, depth, nodes, exact, roll) {
+  if (!st.snap) st.snap = st.sim.snapshot();
+  const snap = structuredClone(st.snap);
+  if (roll) snap.seed = (snap.seed ^ Math.imul(roll, 0x9e3779b9)) >>> 0;
+  const s = LG.Solver.Search.from(LG.Sim.fromSnapshot(snap), st.view, depth, nodes, exact);
   while (!s.step(2000));
   return s;
 }
-// the coach's verdict, worked out exactly as js/coachworker.js does
+// the coach's verdict, worked out exactly as js/coachworker.js does (3 rolls)
 function coach(st) {
-  const s = search(st, 40, 600), r = s.result || {};
-  const won = r.par !== null && r.par !== undefined, proven = !won && !r.tooBig && !r.cut;
-  return { s, won, proven, clear: won || proven ? 0 : (r.tooBig ? s.depth - 1 : s.depth) };
+  let proven = true, clear = 99, nodes = 0;
+  for (let roll = 0; roll < 3; roll++) {
+    const s = search(st, 40, 600, false, roll), r = s.result || {}; nodes += s.nodes;
+    if (r.par !== null && r.par !== undefined) return { won: true, nodes };
+    const p = !r.tooBig && !r.cut; proven = proven && p;
+    if (!p) clear = Math.min(clear, r.tooBig ? s.depth - 1 : s.depth);
+  }
+  return { won: false, proven, clear: proven ? 0 : clear, nodes };
 }
-const a = +(process.argv[2] || 0), b = +(process.argv[3] || LEVELS.length - 1);
-let asked = 0, wins = 0, gameOver = 0, wrong = 0, far = 0, wrongFar = 0, unknown = 0, verifyBig = 0;
+
+let asked = 0, wins = 0, gameOver = 0, wrong = 0, far = 0, wrongFar = 0, unknown = 0, verifyBig = 0, otherRoll = 0;
 // STRIDE=n checks every nth board (the endless pool's boards are big, and each proof takes minutes)
 const STRIDE = Math.max(1, +(process.env.STRIDE || 1));
 for (let i = a; i <= b && i < LEVELS.length; i += STRIDE) {
@@ -60,19 +71,24 @@ for (let i = a; i <= b && i < LEVELS.length; i += STRIDE) {
     if (c.proven) {
       // a game over: search again with an exact key (half-tile bins, true counts), which merges nothing
       gameOver++;
-      const v = search(st, 40, 4000, true), vr = v.result || {};
+      const v = search(st, 40, 4000, true, 0), vr = v.result || {};
       if (vr.par !== null && vr.par !== undefined) { wrong++; console.log('WRONG GAME OVER', i + 1, def.name, t.why, t.taps, 'exact search wins', vr.path); }
       else if (vr.tooBig) verifyBig++;
-      console.log('level', i + 1, def.name || '', t.why, t.taps, 'game over (coach nodes ' + c.s.nodes + ', exact ' + v.nodes + (vr.tooBig ? ' too big' : ' agrees') + ')');
+      // a roll the coach never saw: how often chance alone would have opened a way
+      const o = search(st, 40, 1500, false, 7), or = o.result || {};
+      if (or.par !== null && or.par !== undefined) { otherRoll++; console.log('OTHER ROLL WINS', i + 1, def.name, t.why, t.taps, or.path); }
+      console.log('level', i + 1, def.name || '', t.why, t.taps, 'game over (coach nodes ' + c.nodes + ', exact ' + v.nodes + (vr.tooBig ? ' too big' : ' agrees') + ')');
     } else if (c.clear >= 6) {
       // "no way in the next N taps": an exact search to N taps must find no win either
       far++;
-      const v = search(st, c.clear, 4000, true), vr = v.result || {};
+      const v = search(st, c.clear, 4000, true, 0), vr = v.result || {};
       if (vr.par !== null && vr.par !== undefined) { wrongFar++; console.log('WRONG FAR', i + 1, def.name, t.why, t.taps, 'clear', c.clear, 'exact wins', vr.path); }
       else if (vr.tooBig) verifyBig++;
+      const o = search(st, c.clear, 1500, false, 7), or = o.result || {};
+      if (or.par !== null && or.par !== undefined) { otherRoll++; console.log('OTHER ROLL WINS', i + 1, def.name, t.why, t.taps, 'clear', c.clear, or.path); }
       console.log('level', i + 1, def.name || '', t.why, t.taps, 'no way in ' + c.clear + ' (exact ' + v.nodes + (vr.tooBig ? ' too big' : ' agrees') + ')');
     } else unknown++;
   }
   console.log('level', i + 1, 'done');
 }
-console.log(JSON.stringify({ a, b, asked, wins, gameOver, wrongGameOver: wrong, far, wrongFar, unknown, exactGaveUp: verifyBig }));
+console.log(JSON.stringify({ a, b, asked, wins, gameOver, wrongGameOver: wrong, far, wrongFar, unknown, exactGaveUp: verifyBig, otherRollWins: otherRoll }));
