@@ -75,6 +75,7 @@
   <div id="stuck"><span id="stuck-text">Stuck? Try a hint or a fresh start.</span><button id="btn-stuck-restart" class="btn primary">Restart</button></div>
 </section>
 
+<div id="fps-readout" class="hide"></div>
 <section id="overlay-result" class="screen">
   <div class="card result">
     <div class="burst"></div>
@@ -135,6 +136,7 @@
     <button id="set-sound" class="toggle">Sound effects<i></i></button>
     <button id="set-music" class="toggle">Music<i></i></button>
     <button id="set-haptics" class="toggle">Vibration<i></i></button>
+    <button id="set-fps" class="toggle">Show frame rate<i></i></button>
     <div class="look-row"><span>Look</span>
       <div id="set-look" class="seg"><button data-look="dark">Dark</button><button data-look="light">Light</button><button data-look="geek">Geek</button></div>
     </div>
@@ -173,6 +175,8 @@
     <button id="btn-hint-free" class="btn primary hide">Use a free hint</button>
     <button id="btn-hint-ad" class="btn primary">Watch a short ad</button>
     <button id="btn-hint-drops" class="btn glass">Use 20 drops</button>
+    <p id="hint-drops-note" class="small-status hide"></p>
+    <button id="btn-hint-earn" class="btn glass hide">Earn drops on today's drop</button>
     <button id="btn-hint-cancel" class="btn glass">Not now</button>
   </div>
 </section>
