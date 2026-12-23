@@ -37,7 +37,18 @@ service cloud.firestore {
         && d.name is string && d.name.size() > 0 && d.name.size() <= 20
         && d.score is int && d.score >= 0
         && d.score <= (board.matches('^league-[0-9]{1,5}$') ? 100000 : 5000)
-        && d.at == request.time;
+        && d.at == request.time
+        && notAhead(board);
+    }
+
+    // no scores on boards from the future (a phone with its date moved forward): a daily board
+    // may be at most one day ahead of today in UTC, since the game counts days in the phone's
+    // own time zone; weekly and league boards follow the same day count, a week at a time
+    function today() { return math.floor((request.time.toMillis() - 1796083200000) / 86400000) + 1; }
+    function notAhead(board) {
+      return board == 'endless'
+        || (board.matches('^daily-[0-9]{1,6}$') && int(board.split('-')[1]) <= today() + 1)
+        || (board.matches('^(weekly|league)-[0-9]{1,5}$') && int(board.split('-')[1]) <= math.floor((today() + 1) / 7));
     }
   }
 }

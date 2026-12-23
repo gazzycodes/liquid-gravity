@@ -101,8 +101,12 @@
         hint: k ? '' : 'Five levels, the same for everyone this week. Finish all five for ' + WEEKLY_PRIZE + ' drops.' };
     });
   }
+  // The daily level comes from the endless pool, which stays the same from build to build, so a
+  // new level list never changes today's board halfway through the day (everyone on today's
+  // leaderboard plays the same board, whichever build they have).
   function dailyLevel(n) {
-    var pool = LG.LEVELS.filter(function (l) { return l.daily !== false && l.par >= 2; });
+    var src = (LG.ENDLESS && LG.ENDLESS.length) ? LG.ENDLESS : LG.LEVELS;
+    var pool = src.filter(function (l) { return l.daily !== false && l.par >= 2; });
     var base = pool[(n * 7 + 3) % pool.length];
     // boards are played exactly as they were checked: a mirrored copy can play differently
     // (the fluid is not perfectly symmetric), so it would need its own dead-end check
