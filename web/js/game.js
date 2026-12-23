@@ -249,6 +249,13 @@
   };
 
   Game.prototype.show = function (id) {
+    // the Worlds map is built again each time it opens, so once it has faded out its ~1000 parts are
+    // dropped: every later change of screen and every frame's styles then have far less to go through
+    var grid = $('level-grid'), self = this;
+    if (id !== 'screen-levels' && grid.firstChild && $('screen-levels').classList.contains('show')) {
+      clearTimeout(this._gridDrop);
+      this._gridDrop = setTimeout(function () { if (!$('screen-levels').classList.contains('show')) grid.innerHTML = ''; }, 500);
+    }
     ['screen-title', 'screen-levels', 'hud', 'overlay-result', 'overlay-settings', 'overlay-skins', 'overlay-weekly', 'overlay-leaders', 'screen-maker', 'overlay-maker'].forEach(function (s) {
       $(s).classList.toggle('show', s === id || (id === 'overlay-result' && s === 'hud'));
     });
@@ -370,25 +377,30 @@
       });
       // x in percent, y in px: draw in a viewBox stretched horizontally
       var h = rows * rowH + 20;
+      // worlds off screen are not drawn until scrolled to (content-visibility), with their real height
+      // kept, so the map opens quickly however many levels there are
+      sec.style.containIntrinsicSize = 'auto ' + (h + 106) + 'px';
       path.innerHTML = '<svg class="line" viewBox="0 0 100 ' + h + '" preserveAspectRatio="none"><path d="' + d + '" vector-effect="non-scaling-stroke"/><path class="done" d="' + dDone + '" vector-effect="non-scaling-stroke"/></svg>';
+      // one string for the whole world and one tap handler for the map (below): far quicker to build
+      var nodes = '';
       lv.forEach(function (o, k) {
-        var b = document.createElement('button'); b.className = 'node';
-        var lk = o.i + 1 > self.save.unlocked, st = self.save.stars[o.i] || 0;
-        if (lk) b.classList.add('locked'); else if (st) b.classList.add('done');
-        if (o.i === cur && !lk) { b.classList.add('current'); scrollTo = sec; }
-        if (LG.LEVELS[o.i].boss) b.classList.add('boss');
-        b.style.left = pts[k][0] + '%'; b.style.top = pts[k][1] + 'px';
-        b.style.setProperty('--fill', (st ? 30 + st * 22 : 0) + '%');
-        b.innerHTML = '<span class="liq"></span>' + (lk ? '<svg class="lock" viewBox="0 0 24 24"><use href="#i-lock"/></svg>' : '<span class="n">' + (o.i + 1) + '</span>') +
-          '<span class="st">' + [0, 1, 2].map(function (q) { return STAR.replace('<svg', '<svg class="' + (q < st ? 'on' : '') + '"'); }).join('') + '</span>';
-        b.onclick = function () {
-          if (lk) { self.audio.thud(0); haptic(20, 60); b.classList.add('shake'); setTimeout(function () { b.classList.remove('shake'); }, 400); return; }
-          self.audio.click(); self.playLevel(o.i);
-        };
-        path.appendChild(b);
+        var lk = o.i + 1 > self.save.unlocked, st = self.save.stars[o.i] || 0, cls = 'node';
+        if (lk) cls += ' locked'; else if (st) cls += ' done';
+        if (o.i === cur && !lk) cls += ' current';
+        if (LG.LEVELS[o.i].boss) cls += ' boss';
+        nodes += '<button class="' + cls + '" data-i="' + o.i + '" style="left:' + pts[k][0] + '%;top:' + pts[k][1] + 'px;--fill:' + (st ? 30 + st * 22 : 0) + '%">' +
+          '<span class="liq"></span>' + (lk ? '<svg class="lock" viewBox="0 0 24 24"><use href="#i-lock"/></svg>' : '<span class="n">' + (o.i + 1) + '</span>') +
+          '<span class="st">' + [0, 1, 2].map(function (q) { return STAR.replace('<svg', '<svg class="' + (q < st ? 'on' : '') + '"'); }).join('') + '</span></button>';
       });
+      path.insertAdjacentHTML('beforeend', nodes);
+      if (path.querySelector('.node.current')) scrollTo = path.querySelector('.node.current');
       sec.appendChild(path); wrap.appendChild(sec);
     });
+    wrap.onclick = function (e) {
+      var b = e.target.closest && e.target.closest('.node'); if (!b) return;
+      if (b.classList.contains('locked')) { self.audio.thud(0); haptic(20, 60); b.classList.add('shake'); setTimeout(function () { b.classList.remove('shake'); }, 400); return; }
+      self.audio.click(); self.playLevel(+b.dataset.i);
+    };
     if (scrollTo) setTimeout(function () {
       var top = wrap.getBoundingClientRect().top, sec = scrollTo.closest('.world') || scrollTo;
       var secY = sec.getBoundingClientRect().top - top + wrap.scrollTop, nodeY = scrollTo.getBoundingClientRect().top - top + wrap.scrollTop;
@@ -875,7 +887,7 @@
     // one game loop only. A second callback for the same screen refresh means a second loop got
     // started (a pause and resume while a frame was still waiting, as when an ad or another app
     // covers the game); it ends here instead of doing every frame twice.
-    if (ts === this.rafTs) return;
+    if (ts === this.rafTs) { this.dupFrames = (this.dupFrames || 0) + 1; return; }
     this.rafTs = ts;
     this.rafId = requestAnimationFrame(this._loop);
     // battery: screens that cover the board draw nothing; the title draws at 30 fps,
@@ -1784,9 +1796,9 @@
     if (g.state === 'levels') { g.startTitle(); return true; }
     return false;
   };
-  LG.onPause = function () { var g = LG.game; if (!g) return; g.running = false; g.audio.suspend(); };
+  LG.onPause = function () { var g = LG.game; if (!g) return; if (LG.benchEvent && g.running) LG.benchEvent('app hidden'); g.running = false; g.audio.suspend(); };
   LG.onResume = function () {
-    var g = LG.game; if (!g || g.running) return; g.running = true; g.last = performance.now(); g.audio.resume();
+    var g = LG.game; if (!g || g.running) return; if (LG.benchEvent) LG.benchEvent('app back'); g.running = true; g.last = performance.now(); g.audio.resume();
     if (g.rafId) cancelAnimationFrame(g.rafId); // a frame still waiting from before the pause
     g.rafId = requestAnimationFrame(g._loop);
   };

@@ -92,6 +92,15 @@ node tools/solve.js all 5     # par for every level
 node tools/peek.js 6 LRRL     # text picture of level 7 after the taps L R R L
 ```
 
+### Check the buttons
+
+```
+npx serve web -l 8765 &
+BASE_URL=http://localhost:8765/index.html node tools/check_ui.mjs   # hits, taps and stress
+```
+
+`hits`: every visible button on every screen and card (25 of them), in each look and at six screen sizes, must be what a tap at its centre and near each edge reaches. `taps`: the game's own work for the 12 main buttons, with the computer slowed 4x, must stay under 100 ms (the time until the picture changes is shown too, but this computer's software graphics make it far slower than a phone). `stress`: 25 rounds of an ad, home and back, a screen lock, undo, retry, Levels, a level and back, and an endless ad, checking that there is only ever one game loop, the game keeps drawing, and memory, page parts and listeners don't grow. Run it before every release with the dead-end check.
+
 Hand-made levels in `levels.js` stay; generated ones are marked `gen`. Every level carries its solution in `path`, which the hint button follows.
 
 ### Signing

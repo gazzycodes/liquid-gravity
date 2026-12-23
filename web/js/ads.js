@@ -31,11 +31,13 @@
       pending[id] = finish;
       // a lost answer must never leave the game waiting
       var t = setTimeout(function () { finish('none'); }, 180000);
+      if (LG.benchEvent) LG.benchEvent('ad shown for ' + placement);
       if (LG.onPause) LG.onPause();
       B().showRewarded(id);
     },
     _done: function (id, r) {
       if (LG.onResume) LG.onResume();
+      if (LG.benchEvent) LG.benchEvent('ad closed: ' + r);
       var f = pending[id]; if (f) f(r === 'yes' ? 'yes' : r === 'no' ? 'no' : 'none');
     },
     privacyRequired: function () { var b = B(); return !!(b && call(function () { return b.privacyOptionsRequired(); }, false)); },

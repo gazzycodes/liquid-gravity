@@ -23,6 +23,28 @@
   // script errors since the app started, for the report (messages and places in the game's own files only)
   var ERRORS = LG.benchErrors = [];
   root.addEventListener('error', function (e) { if (ERRORS.length < 20) ERRORS.push(((e.message || 'error') + ' at ' + String(e.filename || '').split('/').pop() + ':' + (e.lineno || '?')).slice(0, 200)); });
+  // Taps since the app started (last 60), for the report: what each tap landed on, the game's own work
+  // for it, and when the next two frames came (the second is the first picture that shows the change).
+  // Also app switches and ads. Costs a few microseconds a tap; nothing is recorded between taps.
+  var TAPS_LOG = LG.benchTaps = [], EVENTS = LG.benchEvents = [], t0App = performance.now();
+  function nameOf(el) {
+    var b = el && el.closest ? el.closest('button, .btn, .node, .icon-btn, a') : null;
+    var e = b || el;
+    if (!e) return 'nothing';
+    var txt = b ? (b.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 18) : '';
+    return (e.id ? '#' + e.id : (e.className && e.className.baseVal === undefined ? '.' + String(e.className).split(' ')[0] : e.tagName.toLowerCase())) + (txt ? ' "' + txt + '"' : '') + (b ? '' : ' (not a button)');
+  }
+  var cur = null;
+  document.addEventListener('pointerdown', function (e) {
+    cur = { at: performance.now(), on: nameOf(e.target), state: LG.game ? LG.game.state : '' };
+    TAPS_LOG.push(cur); if (TAPS_LOG.length > 60) TAPS_LOG.shift();
+  }, true);
+  root.addEventListener('click', function () {
+    var t = cur; if (!t || t.work !== undefined) return;
+    t.work = performance.now() - t.at;
+    requestAnimationFrame(function () { t.f1 = performance.now() - t.at; requestAnimationFrame(function () { t.f2 = performance.now() - t.at; t.after = LG.game ? LG.game.state : ''; }); });
+  });
+  LG.benchEvent = function (what) { EVENTS.push(((performance.now() - t0App) / 1000).toFixed(1) + ' s ' + what); if (EVENTS.length > 60) EVENTS.shift(); };
   function seeded(seed) { var s = seed >>> 0 || 1; return function () { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
   function bridge() { return root.AndroidBridge || null; }
   function call(fn) { try { var b = bridge(); return b && b[fn] ? b[fn]() : null; } catch (e) { return null; } }
@@ -211,6 +233,14 @@
     L.push('Start: heat ' + (d.heat || 'not available') + ', heat headroom ' + (d.heatHeadroom || 'not available') + ', battery saver ' + (d.batterySaver === undefined ? 'not available' : (d.batterySaver ? 'on' : 'off')) + ', battery ' + (d.battery === undefined ? 'not available' : d.battery + '%' + (d.charging ? ' charging' : '')));
     L.push('Look: ' + (this.g.save.look || 'dark') + '   Browser: ' + navigator.userAgent.replace(/\s*\(.*?\)\s*/, ' '));
     L.push('Script errors since the app started: ' + (ERRORS.length ? ERRORS.length + '\n  ' + ERRORS.join('\n  ') : 'none'));
+    var g0 = this.g;
+    L.push('Extra game loops caught and stopped: ' + (g0.dupFrames || 0) + ' frames');
+    L.push('');
+    L.push('Taps since the app started (last ' + TAPS_LOG.length + '): seconds since start, what it landed on, screen, game work ms, first frame ms, picture shown ms');
+    TAPS_LOG.forEach(function (t) { L.push('  ' + ((t.at - t0App) / 1000).toFixed(1) + ' s  ' + t.on + '  [' + t.state + (t.after && t.after !== t.state ? ' to ' + t.after : '') + ']  ' + (t.work === undefined ? 'no click' : Math.round(t.work) + ' / ' + (t.f1 === undefined ? '-' : Math.round(t.f1)) + ' / ' + (t.f2 === undefined ? '-' : Math.round(t.f2)))); });
+    L.push('App switches and ads (last ' + EVENTS.length + '):' + (EVENTS.length ? '' : ' none'));
+    EVENTS.forEach(function (x) { L.push('  ' + x); });
+    L.push('');
     L.push('Recording cost: ' + (this.costN ? (1000 * this.costMs / this.costN).toFixed(1) : '0') + ' microseconds a frame');
     L.push('');
     L.push('Times in ms per frame. med: middle frame; p95, p99: the slowest 5% and 1% start here; late: frames over 25 ms;');
