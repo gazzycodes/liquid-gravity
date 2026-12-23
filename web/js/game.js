@@ -159,9 +159,10 @@
     try { this.renderer = new LG.Renderer(this.canvas); }
     catch (e) { this.fatal(e.message); return; }
     this.applyLook();
+    $('fps-readout').classList.toggle('hide', !this.save.fps);
     this.time = 0; this.acc = 0; this.state = 'title';
     this.view = { angle: 0, target: 0, vel: 0, scale: 40, ox: 0, oy: 0, cx: 8, cy: 8, pulse: 0 };
-    this.renderScale = Math.min(root.devicePixelRatio || 1, 2);
+    this.renderScale = this.maxScale = Math.min(root.devicePixelRatio || 1, 2);
     this.frameTimes = [];
     this.bindUI(); this.bindCloud();
     this.maker = new LG.Maker(this);
@@ -172,7 +173,7 @@
     root.addEventListener('resize', this.resize.bind(this));
     this.startTitle();
     if (!this.save.howto) this.howto.open();
-    this.last = performance.now();
+    this.last = this.lastInput = performance.now();
     this.running = true;
     var self = this;
     this._loop = function (ts) { self.frame(ts); };
@@ -553,7 +554,7 @@
       open || adm === 'free' ? 'Stuck? The bulb shows which side to tap next.' : this.save.freeHints > 0 ? 'Stuck? Tap the bulb. You have ' + this.save.freeHints + ' free ' + (this.save.freeHints === 1 ? 'hint' : 'hints') + '.' : 'Stuck? Hints for a level cost a short ad or 20 drops.';
     // what the bulb costs, on the bulb itself
     var badge = $('hint-badge'), bt = '';
-    if (canHint) bt = this.mode === 'endless' ? '\u22121 tap' : open || adm === 'free' ? '' : this.save.freeHints > 0 ? 'FREE' : 'AD';
+    if (canHint) bt = this.mode === 'endless' ? '\u22121 tap' : open || adm === 'free' ? '' : this.save.freeHints > 0 ? 'FREE' : adm === 'ready' ? 'AD' : HINT_PRICE + ' DROPS';
     badge.textContent = bt; badge.classList.toggle('show', !!bt); badge.classList.toggle('free', bt === 'FREE');
     document.documentElement.style.setProperty('--accent', this.accentCss(this.renderer.theme));
   };
@@ -570,6 +571,7 @@
     var self = this;
     var unlockAudio = function () { try { self.audio.init(); if (self.audio.ctx && self.renderer) self.audio.startPad(self.renderer.theme.chord); } catch (e) { console.warn('audio: ' + e.message); } };
     document.addEventListener('pointerdown', unlockAudio, true);
+    document.addEventListener('pointerdown', function () { self.lastInput = performance.now(); }, true);
 
     this.canvas.addEventListener('pointerdown', function (e) {
       if (self.state !== 'play' || self.ended) return;
@@ -616,7 +618,7 @@
     $('btn-skins-close').onclick = function () { self.audio.click(); self.armed = null; $('overlay-skins').classList.remove('show'); self.startTitle(); };
     $('btn-settings').onclick = function () { self.audio.click(); self.openSettings(); };
     $('btn-settings-close').onclick = function () { self.audio.click(); $('overlay-settings').classList.remove('show'); };
-    [['set-sound', 'sound'], ['set-music', 'music'], ['set-haptics', 'haptics']].forEach(function (p) {
+    [['set-sound', 'sound'], ['set-music', 'music'], ['set-haptics', 'haptics'], ['set-fps', 'fps']].forEach(function (p) {
       $(p[0]).onclick = function () {
         self.save[p[1]] = !self.save[p[1]]; saveSave(self.save); self.refreshSettings();
         if (p[1] === 'sound') self.audio.setEnabled(self.save.sound);
@@ -637,6 +639,8 @@
     $('set-sound').classList.toggle('on', this.save.sound);
     $('set-music').classList.toggle('on', this.save.music);
     $('set-haptics').classList.toggle('on', this.save.haptics);
+    $('set-fps').classList.toggle('on', !!this.save.fps);
+    $('fps-readout').classList.toggle('hide', !this.save.fps);
     var look = this.save.look;
     Array.prototype.forEach.call(document.querySelectorAll('#set-look button'), function (b) { b.classList.toggle('sel', b.dataset.look === look); });
   };
@@ -676,7 +680,7 @@
   // ---------- hints ----------
   // Every level carries the solver's route in def.path. A hint shows the next tap on that
   // route. If the taps so far have left the route, it first steps back to where they left it.
-  // Hints go through LG.ads.rewarded, the spot for a rewarded ad later; for now it is free.
+  // Hints: three starter hints are free; after that a level's hints cost a rewarded ad or drops.
   Game.prototype.hint = function () {
     if (this.state !== 'play' || this.ended || !this.def.path) return;
     var self = this;
@@ -701,38 +705,52 @@
     var d = this.def || {}; return this.mode + '|' + (d.name || '') + '|' + (d.map ? d.map.join('') : '');
   };
   Game.prototype.openHintAsk = function () {
-    var m = LG.ads.mode(), self = this;
-    if (m === 'free') { this.hintKey = this.levelKey(); this.updateHud(); this.giveHint(); return; }
-    var ad = $('btn-hint-ad'), dr = $('btn-hint-drops'), fr = $('btn-hint-free');
+    var self = this;
+    if (LG.ads.mode() === 'free') { this.hintKey = this.levelKey(); this.updateHud(); this.giveHint(); return; }
+    var ad = $('btn-hint-ad'), dr = $('btn-hint-drops'), fr = $('btn-hint-free'), note = $('hint-drops-note'), earn = $('btn-hint-earn');
+    var unlock = function () { clearInterval(self._adPoll); self.closeHintAsk(); self.hintKey = self.levelKey(); self.updateHud(); self.giveHint(); };
     fr.classList.toggle('hide', !(this.save.freeHints > 0));
     fr.textContent = 'Use a free hint (' + this.save.freeHints + ' left)';
-    ad.classList.toggle('primary', !(this.save.freeHints > 0)); ad.classList.toggle('glass', this.save.freeHints > 0);
+    // the card's buttons follow what can be done right now; an ad that loads while it is open turns on by itself
+    var paint = function () {
+      var m = LG.ads.mode(), adOk = m === 'ready', free = self.save.freeHints > 0, enough = self.save.drops >= HINT_PRICE;
+      if (ad.classList.contains('busy')) return;
+      ad.textContent = adOk ? 'Watch a short ad' : 'No ad available right now';
+      ad.classList.toggle('off', !adOk); ad.disabled = !adOk;
+      ad.className = 'btn ' + (adOk && !free ? 'primary' : 'glass') + (adOk ? '' : ' off');
+      dr.textContent = 'Use ' + HINT_PRICE + ' drops (you have ' + self.save.drops + ')';
+      dr.className = 'btn ' + (!adOk && !free && enough ? 'primary' : 'glass') + (enough ? '' : ' off');
+      note.classList.toggle('hide', enough);
+      note.textContent = 'You need ' + (HINT_PRICE - self.save.drops) + ' more drops. You get them from the daily drop, new stars, endless runs and the weekly five.';
+      earn.classList.toggle('hide', enough || self.mode === 'daily');
+    };
+    paint();
+    clearInterval(this._adPoll); this._adPoll = setInterval(function () { if (!$('overlay-hintask').classList.contains('show')) { clearInterval(self._adPoll); return; } paint(); }, 1000);
     fr.onclick = function () {
       if (!(self.save.freeHints > 0)) return;
-      self.audio.click(); self.save.freeHints--; saveSave(self.save);
-      self.closeHintAsk(); self.hintKey = self.levelKey(); self.updateHud(); self.giveHint();
+      self.audio.click(); self.save.freeHints--; saveSave(self.save); unlock();
     };
-    ad.textContent = m === 'ready' ? 'Watch a short ad' : 'No ad ready, take this one free';
-    dr.textContent = 'Use ' + HINT_PRICE + ' drops (you have ' + this.save.drops + ')';
-    dr.classList.toggle('off', this.save.drops < HINT_PRICE);
     this.state = 'paused';
     $('overlay-hintask').classList.add('show');
     ad.onclick = function () {
+      if (ad.disabled || ad.classList.contains('busy')) return;
       self.audio.click();
       // the ad can take a moment to open: the button says so
-      var label = ad.textContent; ad.classList.add('busy'); ad.innerHTML = '<i class="spin"></i>Opening the ad…';
+      ad.classList.add('busy'); ad.innerHTML = '<i class="spin"></i>Opening the ad…';
       LG.ads.rewarded('hint', function (r) {
-        ad.classList.remove('busy'); ad.textContent = label;
-        if (r === 'no') { self.toast('The ad was closed early, so no hint this time', 2400); return; }
-        self.closeHintAsk(); self.hintKey = self.levelKey(); self.updateHud(); self.giveHint();
+        ad.classList.remove('busy'); paint();
+        // only an ad watched to the end (or a build with no ads at all) gives the hint
+        if (r === 'yes' || r === 'free') { unlock(); return; }
+        if (r === 'no') { self.toast('The ad was closed early, so no hint this time.', 2400); return; }
+        self.toast('The ad couldn\'t open, so nothing was used. You can use drops instead.', 2800);
       });
     };
     dr.onclick = function () {
       if (self.save.drops < HINT_PRICE) { self.audio.thud(0); self.toast('You need ' + (HINT_PRICE - self.save.drops) + ' more drops', 1800); return; }
-      self.audio.click(); self.save.drops -= HINT_PRICE; saveSave(self.save);
-      self.closeHintAsk(); self.hintKey = self.levelKey(); self.updateHud(); self.giveHint();
+      self.audio.click(); self.save.drops -= HINT_PRICE; saveSave(self.save); unlock();
     };
-    $('btn-hint-cancel').onclick = function () { self.audio.click(); self.closeHintAsk(); };
+    earn.onclick = function () { self.audio.click(); clearInterval(self._adPoll); self.closeHintAsk(); self.playDaily(); };
+    $('btn-hint-cancel').onclick = function () { self.audio.click(); clearInterval(self._adPoll); self.closeHintAsk(); };
   };
   Game.prototype.closeHintAsk = function () {
     var el = $('overlay-hintask');
@@ -830,12 +848,28 @@
     // battery: screens that cover the board draw nothing; the title draws at 30 fps,
     // and a board that has gone still drops to 20 fps until something moves again.
     // Skipped frames return at once, so they cost next to nothing.
+    // the screen's own refresh rate, from the time between refreshes (for the frame rate readout)
+    var raw = this.rawT ? ts - this.rawT : 0; this.rawT = ts;
+    if (raw > 2 && raw < 60) { var rw = this.rawDts || (this.rawDts = []); rw.push(raw); if (rw.length > 120) rw.shift(); }
     if (this.state === 'levels' || this.state === 'maker') { this.idleT = 0; this.last = ts; return; }
-    var gap = this.state === 'title' ? 33 : ((this.idleT || 0) > 1.5 ? 50 : 0);
+    // the title runs at full speed for a while after any touch, then eases down to 30 fps
+    var titleIdle = this.state === 'title' && (ts - (this.lastInput || 0)) > 20000;
+    var gap = titleIdle ? 33 : ((this.idleT || 0) > 1.5 ? 50 : 0);
     if (gap && ts - this.last < gap - 4) return;
+    // 90, 120 and 144 Hz screens: the physics moves 60 times a second, so a frame that would show
+    // no new step is skipped. Each frame drawn shows the liquid one step on, and none is wasted.
+    if (!gap && this.state !== 'paused' && this.screenHz() > 75 && this.acc + (ts - this.last) / 1000 < STEP - 0.0005) return;
     var dt = Math.min(0.05, Math.max(0.001, (ts - this.last) / 1000)); this.last = ts;
     this.time += dt;
-    this.trackPerf(dt);
+    // only frames drawn at full speed say how fast the phone is; slowed-down ones are slow on purpose
+    if (!gap && !this.wasThrottled) this.trackPerf(dt);
+    this.wasThrottled = !!gap;
+    // optional readout (Settings > Show frame rate): full-speed frame rate and sharpness
+    if (this.save.fps && ts - (this.fpsAt || 0) > 500) {
+      this.fpsAt = ts;
+      var rws = (this.rawDts || []).slice().sort(function (a, b) { return a - b; }), hz = rws.length ? Math.round(1000 / rws[rws.length >> 1]) : 0;
+      $('fps-readout').textContent = (gap ? 'battery saver' : (this.fpsShown ? Math.round(1 / this.fpsShown) + ' fps' : '\u2026')) + ' \u00b7 screen ' + (hz || '?') + ' Hz \u00b7 sharpness ' + this.renderScale.toFixed(2) + 'x of ' + this.maxScale.toFixed(2) + 'x';
+    }
     var v = this.view;
 
     if (this.state === 'title' || this.state === 'levels') {
@@ -880,12 +914,29 @@
     this.idleT = calm ? (this.idleT || 0) + dt : 0;
   };
 
+  // Sharpness follows how fast the phone really draws. Only full-speed frames count. A phone that
+  // keeps missing frames (over 24 ms on average for 1.5 s) steps down a little; once it has had
+  // room to spare for 5 s it steps back up. A size that had to be left twice is not tried again,
+  // so the picture never keeps flipping between two sizes.
+  // the screen's refresh rate, from the middle of the recent times between refreshes
+  Game.prototype.screenHz = function () {
+    var rw = this.rawDts; if (!rw || rw.length < 20) return 60;
+    if (!this.hzAt || this.time - this.hzAt > 2) { var srt = rw.slice().sort(function (a, b) { return a - b; }); this.hz = 1000 / srt[srt.length >> 1]; this.hzAt = this.time; }
+    return this.hz;
+  };
   Game.prototype.trackPerf = function (dt) {
-    var ft = this.frameTimes; ft.push(dt); if (ft.length > 90) ft.shift();
-    if (ft.length < 90 || this.time < 4) return;
-    var avg = ft.reduce(function (a, b) { return a + b; }, 0) / ft.length;
-    if (avg > 0.024 && this.renderScale > 1.1) {
-      this.renderScale = Math.max(1, this.renderScale - 0.35); ft.length = 0; this.resize();
+    var ft = this.frameTimes; ft.push(dt); if (ft.length > 300) ft.shift();
+    this.fpsShown = ft.length >= 30 ? ft.slice(-30).reduce(function (a, b) { return a + b; }, 0) / 30 : 0;
+    if (this.time < 4) return;
+    var max = this.maxScale, avg = function (n) { var t = 0; for (var i = ft.length - n; i < ft.length; i++) t += ft[i]; return t / n; };
+    var bad = this.badScales || (this.badScales = {});
+    if (ft.length >= 90 && avg(90) > 0.024 && this.renderScale > 1.05) {
+      bad[this.renderScale.toFixed(2)] = (bad[this.renderScale.toFixed(2)] || 0) + 1;
+      this.renderScale = Math.max(1, Math.round((this.renderScale - 0.25) * 100) / 100); ft.length = 0; this.resize();
+      console.info('LG sharpness down to ' + this.renderScale.toFixed(2));
+    } else if (ft.length >= 300 && avg(300) < 0.019 && this.renderScale < max - 0.01) {
+      var up = Math.min(max, Math.round((this.renderScale + 0.25) * 100) / 100);
+      if ((bad[up.toFixed(2)] || 0) < 2) { this.renderScale = up; ft.length = 0; this.resize(); console.info('LG sharpness up to ' + up.toFixed(2)); }
     }
   };
 
@@ -1088,7 +1139,9 @@
       if (!this.save.daily[dn] || this.taps < this.save.daily[dn]) this.save.daily[dn] = this.taps;
       this.leagueBest('daily', dn, stars);
       var sk = this.save.streak;
-      if (sk.last !== dn) {
+      // the day's drops and streak come once per new day; moving the phone's date back and forth
+      // doesn't pay out the same day again
+      if (dn > sk.last) {
         var gap = dn - sk.last - 1;
         if (sk.n && gap > 0 && gap <= this.save.freeze) { this.save.freeze -= gap; sk.n++; this.toast('Streak freeze used: your streak is safe', 2600); }
         else sk.n = sk.last === dn - 1 ? sk.n + 1 : 1;
