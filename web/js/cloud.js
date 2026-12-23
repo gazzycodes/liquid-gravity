@@ -28,6 +28,8 @@
     },
     top: function (board, lowFirst, cb) { if (!cloud.user()) { cb({ ok: false, why: 'signed-out' }); return; } call('cloudTop', [board, !!lowFirst, 50], cb); },
     pull: function (cb) { call('cloudPull', [], cb); },
+    // scores on the boards named, the cloud backup and the sign-in account itself
+    deleteAccount: function (boards, cb) { if (!cloud.user()) { cb({ ok: false, why: 'signed-out' }); return; } call('cloudDelete', [boards], cb, 30000); },
     // where the backup stands, for the cloud badge on the title and the line in Settings:
     // idle, pending (a change waits a few seconds), saving, saved, waiting (no connection), failed
     status: { state: 'idle', at: 0 },
@@ -83,6 +85,13 @@
     var lw = out.weekly, rw = remote.weekly;
     if (rw && lw && rw.w === lw.w) { lw.best = minMap(lw.best, rw.best); lw.paid = lw.paid || rw.paid; }
     else if (rw && (!lw || rw.w > lw.w)) out.weekly = rw;
+    // the weekly league: the same week keeps the larger tally of each source; a newer week wins
+    var ll = out.league, rl = remote.league;
+    if (rl && ll && rl.w === ll.w) {
+      ll.daily = maxMap(ll.daily, rl.daily); ll.weekly = maxMap(ll.weekly, rl.weekly);
+      ll.endless = Math.max(ll.endless || 0, rl.endless || 0); ll.pts = Math.max(ll.pts || 0, rl.pts || 0);
+    } else if (rl && (!ll || rl.w > ll.w)) out.league = rl;
+    out.posted = union(out.posted, remote.posted);
     return out;
   };
 })(typeof window !== 'undefined' ? window : this);

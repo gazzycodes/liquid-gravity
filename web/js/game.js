@@ -60,14 +60,19 @@
   function migrateOrder(s) {
     var now = LG.LEVELS.map(function (l) { return l.name; });
     var old = s.order || BUILD5_ORDER;
+    s.best = s.best || {}; s.stars = s.stars || {};
     if (old.join('|') === now.join('|')) { s.order = now; return; }
     var best = {}, stars = {}, open = 1;
+    var lastOpen = -1;
     old.forEach(function (name, i) {
       var j = now.indexOf(name); if (j < 0) return;
       if (s.best[i] !== undefined) best[j] = s.best[i];
       if (s.stars[i] !== undefined) stars[j] = s.stars[i];
-      if (i < s.unlocked) open = Math.max(open, j + 1);
+      if (i < s.unlocked) { open = Math.max(open, j + 1); lastOpen = Math.max(lastOpen, i); }
     });
+    // levels that were taken out: the next level after the furthest one still open is open too,
+    // so nobody loses their place
+    if (s.unlocked - 1 > lastOpen) open = Math.min(now.length, open + 1);
     s.best = best; s.stars = stars; s.unlocked = open; s.order = now;
   }
   function saveSave(s) { try { localStorage.setItem(SAVE_KEY, JSON.stringify(s)); } catch (e) { } if (LG.cloud) LG.cloud.pushSoon(s); }
@@ -289,6 +294,7 @@
     return s.n && dn - s.last - 1 <= this.save.freeze ? s.n : 0; // a freeze will cover the missed days
   };
   Game.prototype.addDrops = function (n) { if (n > 0) { this.save.drops += n; this.gained = (this.gained || 0) + n; } };
+  var LEAGUE = { finish: 20, perStar: 10, endless: 5, star: 10, boss: 50 };
   var STREAK_PRIZE = { 3: 20, 7: 50, 14: 100, 30: 250 };
   Game.prototype.weekly = function () {
     var w = weekIndex();
@@ -1024,13 +1030,32 @@
     return this.state === 'play' && !!par && (this.taps >= par + 4 || (this.taps >= par && (this.stillT || 0) > 6));
   };
 
+  // ---------- weekly league ----------
+  // One board that starts fresh every week. Points come from what players do anyway: a finished
+  // daily drop or weekly level (more for more stars), each new best endless run, new stars on the
+  // levels, and the first win of each world's boss.
+  Game.prototype.leagueWeek = function () {
+    var w = weekIndex(), lg = this.save.league;
+    if (!lg || lg.w !== w) lg = this.save.league = { w: w, pts: 0, daily: {}, weekly: {}, endless: 0 };
+    return lg;
+  };
+  Game.prototype.league = function (pts, why) {
+    if (!(pts > 0)) return;
+    var lg = this.leagueWeek(); lg.pts += pts; this.leagueGain = (this.leagueGain || 0) + pts;
+    saveSave(this.save); this.postScore('league');
+  };
+  // a daily drop or weekly level: points for the best result this week, and only the difference again
+  Game.prototype.leagueBest = function (kind, k, stars) {
+    var lg = this.leagueWeek(), worth = LEAGUE.finish + LEAGUE.perStar * stars, had = lg[kind][k] || 0;
+    if (worth > had) { lg[kind][k] = worth; this.league(worth - had, kind); }
+  };
   Game.prototype.starsFor = function (taps) {
     var par = this.def.par || taps;
     return taps <= par ? 3 : (taps <= par + 2 ? 2 : 1);
   };
 
   Game.prototype.win = function () {
-    this.hintKey = null;
+    this.hintKey = null; this.leagueGain = 0;
     this.ended = true; this.state = 'result'; $('stuck').classList.remove('show'); document.body.classList.remove('stuck-on'); this._nudge = false;
     var stars = this.starsFor(this.taps), self = this, i = this.levelIndex, newBest = false;
     var prevUnlocked = this.save.unlocked;
@@ -1039,6 +1064,8 @@
       newBest = prev !== undefined && this.taps < prev;
       if (prev === undefined || this.taps < prev) this.save.best[i] = this.taps;
       this.addDrops(5 * Math.max(0, stars - (this.save.stars[i] || 0)));
+      var gained = Math.max(0, stars - (this.save.stars[i] || 0)), bossNew = this.def.boss && !this.save.stars[i];
+      this.league(LEAGUE.star * gained + (bossNew ? LEAGUE.boss : 0), bossNew ? 'boss' : 'stars');
       this.save.stars[i] = Math.max(this.save.stars[i] || 0, stars);
       var cand = i + 2, nxt = LG.LEVELS[i + 1];
       if (nxt && cand > this.save.unlocked && nxt.chapter !== this.def.chapter && this.totalStars() < this.worldGate(nxt.chapter)) cand = i + 1;
@@ -1049,10 +1076,12 @@
       rn.k++; this.addDrops(1);
       if (over <= 0) rn.spare = Math.min(RUN_MAX_SPARE, rn.spare + 1); else rn.spare -= over;
       if (rn.k > this.save.endless.best) { this.save.endless.best = rn.k; newBest = rn.k > 1; }
+      var lg = this.leagueWeek(); if (rn.k > lg.endless) { this.league(LEAGUE.endless * (rn.k - lg.endless), 'endless'); lg.endless = rn.k; }
     } else if (this.mode === 'daily') {
       var dn = this.def.daily;
       newBest = !!this.save.daily[dn] && this.taps < this.save.daily[dn];
       if (!this.save.daily[dn] || this.taps < this.save.daily[dn]) this.save.daily[dn] = this.taps;
+      this.leagueBest('daily', dn, stars);
       var sk = this.save.streak;
       if (sk.last !== dn) {
         var gap = dn - sk.last - 1;
@@ -1072,6 +1101,7 @@
       newBest = pb !== undefined && this.taps < pb;
       if (pb === undefined) this.addDrops(5);
       if (pb === undefined || this.taps < pb) wk.best[wi] = this.taps;
+      this.leagueBest('weekly', wi, stars);
       if (!wk.paid && Object.keys(wk.best).length >= weeklyLevels(wk.w).length) { wk.paid = true; this.addDrops(WEEKLY_PRIZE); this.toast('Weekly challenge done: +' + WEEKLY_PRIZE + ' drops', 3000); }
     }
     saveSave(this.save);
@@ -1133,6 +1163,7 @@
     $('overlay-result').classList.remove('fail');
     $('btn-res-replay').className = 'btn glass'; $('btn-res-share').className = 'btn glass'; $('btn-res-next').className = 'btn primary';
     this.show('overlay-result'); this.postScore(); this.boardLink();
+    if (this.leagueGain) { var lgg = this.leagueGain; this.leagueGain = 0; setTimeout(function () { self.toast('+' + lgg + ' league points this week', 2400); }, 1100); }
     $('btn-undo').classList.add('hide');
     for (var s = 0; s < 3; s++) (function (s) {
       setTimeout(function () { if (s < stars) { starEls[s].setAttribute('class', 'on'); self.audio.star(s); haptic(20, 120 + s * 50); } }, 450 + s * 260);
@@ -1214,17 +1245,20 @@
   var BOARD_INFO = {
     daily: { low: true, unit: ['tap', 'taps'], empty: 'Nobody has finished today\'s drop yet. Be the first.' },
     weekly: { low: true, unit: ['tap', 'taps'], empty: 'Finish all five weekly levels to get a total on this board.' },
-    endless: { low: false, unit: ['level', 'levels'], empty: 'No runs on the board yet.' }
+    endless: { low: false, unit: ['level', 'levels'], empty: 'No runs on the board yet.' },
+    league: { low: false, unit: ['point', 'points'], empty: 'Nobody has points yet this week. Play a daily drop to be first.' }
   };
   Game.prototype.boardKey = function (kind) {
     if (kind === 'daily') return 'daily-' + dayIndex();
     if (kind === 'weekly') return 'weekly-' + weekIndex();
+    if (kind === 'league') return 'league-' + weekIndex();
     return 'endless';
   };
   // the player's own score for a board, if they have one
   Game.prototype.myScore = function (kind) {
     if (kind === 'daily') return this.save.daily[dayIndex()];
     if (kind === 'endless') return this.save.endless.best || undefined;
+    if (kind === 'league') { var lgw = this.leagueWeek(); return lgw.pts || undefined; }
     var wk = this.weekly(), lv = weeklyLevels(wk.w), sum = 0, all = true;
     lv.forEach(function (l, k) { if (wk.best[k] === undefined) all = false; else sum += wk.best[k]; });
     return all ? sum : undefined;
@@ -1240,7 +1274,8 @@
       self.sent[key] = { score: sc, state: 'sending' }; self.showMine(k); self.boardLink();
       LG.cloud.submit(key, sc, function (r) {
         // a score that doesn't beat the one already on the board counts as sent: the better one is there
-        self.sent[key] = { score: sc, state: r.ok || r.why === 'not-better' ? 'sent' : r.why === 'timeout' ? 'waiting' : 'failed' };
+        self.sent[key] = { score: sc, state: r.ok || r.why === 'not-better' ? 'sent' : r.why === 'timeout' ? 'waiting' : r.why === 'denied' ? 'off' : 'failed' };
+        if (r.ok) { self.save.posted = self.save.posted || {}; if (!self.save.posted[key]) { self.save.posted[key] = 1; saveSave(self.save); } }
         self.showMine(k); self.boardLink();
       });
     });
@@ -1253,6 +1288,7 @@
     var unit = sc + ' ' + info.unit[sc === 1 ? 0 : 1], st = rec ? rec.state : '';
     el.className = 'small-status ' + (st === 'sent' ? 'status-ok' : st === 'failed' || st === 'waiting' ? 'status-bad' : '');
     el.innerHTML = st === 'sending' ? '<i class="spin"></i>Sending your ' + unit + '…' : st === 'sent' ? 'Your best, ' + unit + ', is on the board.' :
+      st === 'off' ? 'Your ' + unit + ' are kept on this phone and go up once the league opens.' :
       st === 'waiting' ? 'Your ' + unit + ' goes up when you\'re online.' : st === 'failed' ? 'Your ' + unit + ' didn\'t go up. Open this board again to retry.' : 'Your best: ' + unit + '.';
   };
   Game.prototype.boardLink = function () {
@@ -1284,6 +1320,7 @@
             var remote = JSON.parse(p.save);
             remote.best = remote.best || {}; remote.stars = remote.stars || {}; remote.unlocked = remote.unlocked || 1;
             migrateOrder(remote);
+            if (remote && typeof remote === 'object' && remote.stars) migrateOrder(remote); // its stars may be stored for an older level list
             LG.cloud.merge(self.save, remote);
             self.refreshUnlock && self.refreshUnlock();
           } catch (e) { }
@@ -1330,11 +1367,36 @@
     $('set-account-text').textContent = u ? 'Signed in as ' + u.name + '. Your progress is backed up.' : 'Sign in to back up your progress and join the leaderboards.';
     $('btn-account').textContent = u ? 'Sign out' : (this.signInFailed ? 'Try again' : 'Sign in with Google');
     $('btn-account').classList.toggle('busy', !!this.signingIn);
+    $('btn-delete-account').classList.toggle('hide', !u);
     if (this.signingIn) $('btn-account').innerHTML = '<i class="spin"></i>Signing in…';
     var stEl = $('set-account-status');
     if (u) { var l = this.cloudLine(); stEl.className = 'small-status ' + (l.cls === 'saved' ? 'status-ok' : l.cls === 'bad' ? 'status-bad' : ''); stEl.innerHTML = (l.cls === 'busy' ? '<i class="spin"></i>' : '') + l.text; }
     else if (this.signInFailed) { stEl.className = 'small-status status-bad'; stEl.textContent = this.signInFailed; }
     else stEl.textContent = '';
+  };
+  // Deletes the player's rows on every board they posted to, their cloud backup and their sign-in.
+  Game.prototype.deleteAccount = function (again) {
+    var self = this, go = $('btn-del-go'), st = $('del-status');
+    if (go.classList.contains('busy')) return;
+    var boards = Object.keys(this.save.posted || {}).concat(Object.keys(this.sent || {}), ['endless', this.boardKey('league'), this.boardKey('weekly'), this.boardKey('daily')]);
+    boards = boards.filter(function (b, i) { return boards.indexOf(b) === i; }).join(',');
+    go.classList.add('busy'); go.innerHTML = '<i class="spin"></i>Deleting…'; st.className = 'small-status'; st.textContent = '';
+    LG.cloud.deleteAccount(boards, function (r) {
+      go.classList.remove('busy'); go.textContent = 'Delete';
+      if (r.ok) {
+        self.save.posted = {}; self.sent = {}; saveSave(self.save); LG.cloud.setStatus('idle');
+        $('overlay-delete').classList.remove('show'); self.refreshAccount(); self.refreshCloud();
+        self.toast('Your account and scores are deleted. Your progress stays on this phone.', 3200); return;
+      }
+      st.className = 'small-status status-bad';
+      if (r.why === 'relogin' && !again) {
+        st.textContent = 'Google wants you to sign in once more before the account can go.';
+        self.signIn(function (ok) { if (LG.cloud.user()) self.deleteAccount(true); });
+        return;
+      }
+      st.textContent = r.why === 'denied' ? 'Deleting isn\'t switched on yet on the game\'s server. Nothing was deleted.' :
+        r.why === 'timeout' ? 'No answer from the server. Check your connection, then press Delete again.' : 'Something went wrong, so nothing more was deleted. Press Delete to try again.';
+    });
   };
   Game.prototype.refreshSignInButtons = function () {
     var busy = !!this.signingIn;
@@ -1345,7 +1407,7 @@
     var rb = $('btn-res-board'); if (rb.classList.contains('show') && busy) rb.querySelector('span').textContent = 'Signing in…';
   };
   Game.prototype.openLeaders = function (kind) {
-    kind = kind || this.lbKind || 'daily'; this.lbKind = kind;
+    kind = kind || this.lbKind || 'league'; this.lbKind = kind;
     document.querySelectorAll('#lb-tabs button').forEach(function (b) { b.classList.toggle('sel', b.dataset.b === kind); });
     var self = this, info = BOARD_INFO[kind], list = $('lb-list'), note = $('lb-note'), av = LG.cloud && LG.cloud.available(), u = av && LG.cloud.user();
     var mine = this.myScore(kind), unit = function (n) { return n + ' ' + info.unit[n === 1 ? 0 : 1]; };
@@ -1364,9 +1426,10 @@
     var ask = this.lbAsk = (this.lbAsk || 0) + 1;
     LG.cloud.top(this.boardKey(kind), info.low, function (r) {
       if (ask !== self.lbAsk) return;
+      if (!r.ok && r.why === 'denied' && kind === 'league') { note.textContent = 'The weekly league opens soon. Your points this week are kept on this phone until then.'; return; }
       if (!r.ok) { note.textContent = 'The board couldn\'t load. Check your connection, then try again.'; $('btn-lb-retry').classList.remove('hide'); return; }
       var rows = r.rows || [], meIn = false;
-      note.textContent = kind === 'daily' ? 'Fewest taps on today\'s drop.' : kind === 'weekly' ? 'Fewest taps across all five weekly levels.' : 'Most levels in one endless run.';
+      note.textContent = kind === 'league' ? 'Points this week from daily drops, the weekly five, endless runs, new stars and boss wins. Starts fresh in ' + self.weeklyEnds().split(' ')[0] + '.' : kind === 'daily' ? 'Fewest taps on today\'s drop.' : kind === 'weekly' ? 'Fewest taps across all five weekly levels.' : 'Most levels in one endless run.';
       if (!rows.length) { list.innerHTML = '<p class="dim lb-empty">' + info.empty + '</p>'; return; }
       rows.forEach(function (row, i) {
         var d = document.createElement('div'); d.className = 'lb-row' + (row.me ? ' me' : '');
@@ -1403,6 +1466,9 @@
       if (LG.cloud.user()) { LG.cloud.pushNow(self.save); LG.cloud.signOut(); LG.cloud.setStatus('idle'); self.sent = {}; self.toast('Signed out. Your progress stays on this phone.', 2400); self.refreshAccount(); self.refreshCloud(); }
       else self.signIn();
     };
+    $('btn-delete-account').onclick = function () { self.audio.click(); $('del-status').textContent = ''; $('btn-del-go').textContent = 'Delete'; $('overlay-delete').classList.add('show'); };
+    $('btn-del-cancel').onclick = function () { self.audio.click(); $('overlay-delete').classList.remove('show'); };
+    $('btn-del-go').onclick = function () { self.audio.click(); self.deleteAccount(); };
     $('btn-res-board').onclick = function () {
       self.audio.click();
       var kind = self.mode;
@@ -1506,6 +1572,7 @@
   // ---------- platform hooks ----------
   LG.onBack = function () {
     var g = LG.game; if (!g) return false;
+    if ($('overlay-delete').classList.contains('show')) { if (!$('btn-del-go').classList.contains('busy')) $('overlay-delete').classList.remove('show'); return true; }
     if ($('overlay-settings').classList.contains('show')) { $('overlay-settings').classList.remove('show'); return true; }
     if (g.howto && g.howto.close()) return true;
     if (g.closeIntro()) return true;

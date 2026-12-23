@@ -478,3 +478,10 @@ body.stuck-on #toast { bottom: calc(env(safe-area-inset-bottom) + 96px + 86px); 
 #btn-lb-retry.hide { display: none; }
 .dice { font-size: 18px; line-height: 1; margin-right: 2px; }
 #overlay-maker #btn-mk-examples { width: 100%; }
+
+/* account deletion: a plain red text button, underlined so it reads as tappable */
+.link-danger { background: none; border: 0; color: #ff8a8a; text-decoration: underline; font: inherit; font-size: 14px; padding: 10px 0 2px; cursor: pointer; display: block; }
+.link-danger.hide { display: none; }
+.btn.danger { background: linear-gradient(135deg, #ff5f6d, #d63a4a); color: #fff; border: 0; }
+#overlay-delete .row2 { display: flex; gap: 12px; margin-top: 14px; }
+#overlay-delete .row2 .btn { flex: 1; }

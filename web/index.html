@@ -118,7 +118,7 @@
 <section id="overlay-leaders" class="screen">
   <div class="card scroll-card">
     <h2>Leaderboards</h2>
-    <div id="lb-tabs" class="seg tabs"><button data-b="daily">Today</button><button data-b="weekly">This week</button><button data-b="endless">Endless</button></div>
+    <div id="lb-tabs" class="seg tabs"><button data-b="league">League</button><button data-b="daily">Today</button><button data-b="weekly">This week</button><button data-b="endless">Endless</button></div>
     <p id="lb-note" class="dim"></p>
     <p id="lb-mine" class="small-status"></p>
     <div class="scroll"><div id="lb-list"></div></div>
@@ -138,12 +138,21 @@
     <div class="look-row"><span>Look</span>
       <div id="set-look" class="seg"><button data-look="dark">Dark</button><button data-look="light">Light</button><button data-look="geek">Geek</button></div>
     </div>
-    <div id="set-account" class="account-row"><span id="set-account-text">Sign in to back up your progress and join the leaderboards.</span><span id="set-account-status" class="small-status"></span><button id="btn-account" class="btn glass small">Sign in with Google</button></div>
+    <div id="set-account" class="account-row"><span id="set-account-text">Sign in to back up your progress and join the leaderboards.</span><span id="set-account-status" class="small-status"></span><button id="btn-account" class="btn glass small">Sign in with Google</button><button id="btn-delete-account" class="link-danger hide">Delete my account and scores</button></div>
     <button id="set-howto" class="btn glass">How to play</button>
     <button id="set-privacy" class="btn glass hide">Privacy choices for ads</button>
     <p class="dim small-note" id="set-version"></p>
     </div>
     <button id="btn-settings-close" class="btn primary">Done</button>
+  </div>
+</section>
+
+<section id="overlay-delete" class="screen">
+  <div class="card">
+    <h2>Delete your account?</h2>
+    <p class="dim">This removes your scores from every leaderboard, your cloud backup and your Liquid Gravity sign-in. Your progress on this phone stays.</p>
+    <p id="del-status" class="small-status"></p>
+    <div class="row2"><button id="btn-del-cancel" class="btn glass">Keep it</button><button id="btn-del-go" class="btn danger">Delete</button></div>
   </div>
 </section>
 
