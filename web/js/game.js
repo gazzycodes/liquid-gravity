@@ -162,6 +162,15 @@
     // CPU, so it starts and stays at 1x; real graphics chips start sharp and adjust as they go
     if (/swiftshader|llvmpipe|software/i.test(this.renderer.info || '') && !/[?&]gpu=1/.test(root.location.search)) this.renderScale = this.maxScale = 1;
     this.frameTimes = [];
+    // sharpness is kept apart for the menu and for boards, so a slow menu never blurs the levels
+    this.pctx = 'title'; this.ctxScale = {}; this.ctxBad = { title: {}, board: {} }; this.ctxNoGain = {};
+    this.perfSum = { n: 0, phys: 0, draw: 0, hud: 0, js: 0 };
+    this.glassEls = {
+      title: Array.prototype.slice.call(document.querySelectorAll('#screen-title .pill, #screen-title .btn.glass, #screen-title .icon-btn')),
+      hud: Array.prototype.slice.call(document.querySelectorAll('#hud .icon-btn'))
+    };
+    this.glassBuf = { n: 0, rects: new Float32Array(64), extra: new Float32Array(32), blur: 0 };
+    this.applySpeedTest();
     this.bindUI(); this.bindCloud();
     this.maker = new LG.Maker(this);
     this.rec = new LG.Recorder(); this.replay = new LG.Replay(this);
@@ -612,9 +621,9 @@
     $('btn-skins-close').onclick = function () { self.audio.click(); self.armed = null; $('overlay-skins').classList.remove('show'); self.startTitle(); };
     $('btn-settings').onclick = function () { self.audio.click(); self.openSettings(); };
     $('btn-settings-close').onclick = function () { self.audio.click(); $('overlay-settings').classList.remove('show'); };
-    [['set-sound', 'sound'], ['set-music', 'music'], ['set-haptics', 'haptics'], ['set-fps', 'fps']].forEach(function (p) {
+    [['set-sound', 'sound'], ['set-music', 'music'], ['set-haptics', 'haptics'], ['set-fps', 'fps'], ['set-oldglass', 'oldGlass'], ['set-noanim', 'noAnim']].forEach(function (p) {
       $(p[0]).onclick = function () {
-        self.save[p[1]] = !self.save[p[1]]; saveSave(self.save); self.refreshSettings();
+        self.save[p[1]] = !self.save[p[1]]; saveSave(self.save); self.refreshSettings(); self.applySpeedTest();
         if (p[1] === 'sound') self.audio.setEnabled(self.save.sound);
         if (p[1] === 'music') self.audio.setMusic(self.save.music);
         if (p[1] === 'haptics' && self.save.haptics) haptic(30, 150);
@@ -635,6 +644,10 @@
     $('set-haptics').classList.toggle('on', this.save.haptics);
     $('set-fps').classList.toggle('on', !!this.save.fps);
     $('fps-readout').classList.toggle('hide', !this.save.fps);
+    // speed test switches, only while the frame rate shows (they exist to compare numbers)
+    $('set-speedtest').classList.toggle('hide', !this.save.fps);
+    $('set-oldglass').classList.toggle('on', !!this.save.oldGlass);
+    $('set-noanim').classList.toggle('on', !!this.save.noAnim);
     var look = this.save.look;
     Array.prototype.forEach.call(document.querySelectorAll('#set-look button'), function (b) { b.classList.toggle('sel', b.dataset.look === look); });
   };
@@ -847,6 +860,8 @@
     if (!gap && this.state !== 'paused' && this.screenHz() > 75 && this.acc + (ts - this.last) / 1000 < STEP - 0.0005) return;
     var dt = Math.min(0.05, Math.max(0.001, (ts - this.last) / 1000)); this.last = ts;
     this.time += dt;
+    var tA = performance.now();
+    this.perfContext();
     // only frames drawn at full speed say how fast the phone is; slowed-down ones are slow on purpose
     if (!gap && !this.wasThrottled) this.trackPerf(dt);
     this.wasThrottled = !!gap;
@@ -854,7 +869,7 @@
     if (this.save.fps && ts - (this.fpsAt || 0) > 500) {
       this.fpsAt = ts;
       var rws = (this.rawDts || []).slice().sort(function (a, b) { return a - b; }), hz = rws.length ? Math.round(1000 / rws[rws.length >> 1]) : 0;
-      $('fps-readout').textContent = (gap ? 'battery saver' : (this.fpsShown ? Math.round(1 / this.fpsShown) + ' fps' : '\u2026')) + ' \u00b7 screen ' + (hz || '?') + ' Hz \u00b7 sharpness ' + this.renderScale.toFixed(2) + 'x of ' + this.maxScale.toFixed(2) + 'x';
+      this.fpsReadout(gap, hz);
     }
     var v = this.view;
 
@@ -871,17 +886,22 @@
 
     var sim = this.sim;
     sim.setAngle(v.angle);
+    var tB = performance.now();
     if (this.state !== 'paused') {
       this.acc += dt;
       var steps = 0;
       while (this.acc >= STEP && steps < 3) { sim.step(); this.handleEvents(); this.acc -= STEP; steps++; }
       if (steps === 3) this.acc = 0;
     }
+    var tC = performance.now();
     var gx = Math.sin(v.angle), gy = Math.cos(v.angle);
     this.fx.update(dt, gx, gy);
     if (this.state === 'play' || this.state === 'result') this.checkEnd(dt);
-    if (this.state !== 'levels') this.renderer.render(sim, v, this.fx, this.time, dt);
+    var tD = performance.now();
+    if (this.state !== 'levels') { this.glassFrame(); this.renderer.timeGpu = !!this.save.fps; this.renderer.render(sim, v, this.fx, this.time, dt); }
+    var tE = performance.now();
     this.drawHud2d();
+    var tF = performance.now();
     if (this.state === 'play' && this.rec) {
       // a square around the board, wide enough to keep it in view while the world turns
       var cw = this.canvas.width, ch = this.canvas.height, side = Math.min(cw, ch, v.scale * Math.max(sim.W, sim.H) * 1.55);
@@ -898,6 +918,73 @@
     // how long the board has been still: no turning, no fast liquid, no sparks
     var calm = (this.state === 'play' || this.state === 'paused' || this.state === 'result') && Math.abs(v.target - v.angle) < 0.002 && Math.abs(v.vel) < 0.01 && !this.lastFast && !this.fx.n;
     this.idleT = calm ? (this.idleT || 0) + dt : 0;
+    // time spent per frame, for the readout (full-speed frames only)
+    if (this.save.fps && !gap) { var P = this.perfSum; P.n++; P.phys += tC - tB; P.draw += tE - tD; P.hud += tF - tE; P.js += performance.now() - tA; }
+  };
+
+  // Settings > Show frame rate: frames a second, the screen's rate, sharpness, then where each
+  // frame's time goes: physics, drawing (the game's own work to send the picture), the buttons'
+  // canvas, the graphics chip (where the phone can tell), and the rest, which is the browser
+  // putting the page together.
+  Game.prototype.fpsReadout = function (gap, hz) {
+    var el = $('fps-readout'), P = this.perfSum, ft = this.fpsShown, f1 = function (x) { return x.toFixed(1); };
+    if (!this.hzAt2 || this.time - this.hzAt2 > 2) {
+      this.hzAt2 = this.time;
+      try { var d = root.AndroidBridge && root.AndroidBridge.displayHz ? String(root.AndroidBridge.displayHz()).split(',') : null; this.devHz = d && d.length === 2 ? d : null; } catch (e) { this.devHz = null; }
+    }
+    var line1 = (gap ? 'battery saver' : (ft ? Math.round(1 / ft) + ' fps' : '\u2026')) + ' \u00b7 screen ' + (this.devHz ? this.devHz[0] + ' Hz (up to ' + this.devHz[1] + ')' : (hz || '?') + ' Hz') + ' \u00b7 sharpness ' + this.renderScale.toFixed(2) + 'x of ' + this.maxScale.toFixed(2) + 'x';
+    var line2 = '';
+    if (P.n >= 5) {
+      var n = P.n, frame = ft ? ft * 1000 : 0, js = P.js / n, gpu = this.renderer.gpuMs;
+      line2 = 'physics ' + f1(P.phys / n) + ' \u00b7 drawing ' + f1(P.draw / n) + ' \u00b7 buttons ' + f1(P.hud / n) +
+        (gpu != null ? ' \u00b7 chip ' + f1(gpu) : '') + (frame ? ' \u00b7 rest ' + f1(Math.max(0, frame - js)) : '') + ' ms \u00b7 glass ' + (document.body.classList.contains('gl-glass') ? 'new' : 'old');
+      this.perfSum = { n: 0, phys: 0, draw: 0, hud: 0, js: 0 };
+    } else if (this.lastLine2) line2 = this.lastLine2;
+    this.lastLine2 = line2;
+    el.textContent = line1 + (line2 ? '\n' + line2 : '');
+  };
+
+  // Speed test switches (Settings, under Show frame rate). Both are for comparing numbers only and
+  // are off for everyone else: old glass puts back the browser's own live blur behind the buttons,
+  // and pausing the title animations stops the logo shine, float and Play button glow.
+  Game.prototype.applySpeedTest = function () {
+    var ft = !!this.save.fps;
+    document.body.classList.toggle('gl-glass', !(ft && this.save.oldGlass));
+    document.body.classList.toggle('no-anim', !!(ft && this.save.noAnim));
+    this.perfSum = { n: 0, phys: 0, draw: 0, hud: 0, js: 0 };
+  };
+
+  // Frosted glass behind the menu and game buttons, drawn by the game's own graphics pass: each
+  // frame it notes where those buttons are on screen, and the renderer shows the blurred scene
+  // through them. The browser then has no backdrop to blur again for every button on every frame.
+  Game.prototype.glassFrame = function () {
+    var G = this.glassBuf; G.n = 0;
+    var list = !document.body.classList.contains('gl-glass') ? null : (this.state === 'title' ? this.glassEls.title : (this.state === 'play' || this.state === 'paused' || this.state === 'result' ? this.glassEls.hud : null));
+    if (!list) { this.renderer.glass = null; return; }
+    var sec = this.state === 'title' ? $('screen-title') : $('hud');
+    var secOp = +getComputedStyle(sec).opacity; if (!(secOp > 0.005)) { this.renderer.glass = null; return; }
+    var cs = this.renderer.w / (this.cssW || root.innerWidth);
+    for (var i = 0; i < list.length && G.n < 16; i++) {
+      var el = list[i], r = el.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1) continue;
+      var st = getComputedStyle(el), op = secOp * (+st.opacity);
+      if (!(op > 0.005) || st.visibility === 'hidden') continue;
+      var rad = parseFloat(st.borderTopLeftRadius) || 0;
+      G.rects[G.n * 4] = r.left * cs; G.rects[G.n * 4 + 1] = r.top * cs; G.rects[G.n * 4 + 2] = r.right * cs; G.rects[G.n * 4 + 3] = r.bottom * cs;
+      G.extra[G.n * 2] = rad * cs; G.extra[G.n * 2 + 1] = op;
+      G.n++;
+    }
+    G.blur = 13 * cs;
+    this.renderer.glass = G.n ? G : null;
+  };
+
+  // The menu and the boards keep their own sharpness: switching between them restores each one's.
+  Game.prototype.perfContext = function () {
+    var key = this.state === 'title' ? 'title' : 'board';
+    if (key === this.pctx) return;
+    this.ctxScale[this.pctx] = this.renderScale; this.pctx = key; this.probe = null;
+    var sc = this.ctxScale[key] || this.maxScale; this.frameTimes.length = 0;
+    if (Math.abs(sc - this.renderScale) > 0.001) { this.renderScale = sc; this.resize(); }
   };
 
   // Sharpness follows how fast the phone really draws. Only full-speed frames count. A phone that
@@ -914,15 +1001,27 @@
     var ft = this.frameTimes; ft.push(dt); if (ft.length > 300) ft.shift();
     this.fpsShown = ft.length >= 30 ? ft.slice(-30).reduce(function (a, b) { return a + b; }, 0) / 30 : 0;
     if (this.time < 4) return;
-    var max = this.maxScale, avg = function (n) { var t = 0; for (var i = ft.length - n; i < ft.length; i++) t += ft[i]; return t / n; };
-    var bad = this.badScales || (this.badScales = {});
-    if (ft.length >= 90 && avg(90) > 0.024 && this.renderScale > 1.05) {
+    var max = this.maxScale, key = this.pctx, avg = function (n) { var t = 0; for (var i = ft.length - n; i < ft.length; i++) t += ft[i]; return t / n; };
+    var bad = this.ctxBad[key] || (this.ctxBad[key] = {});
+    // after a step down, check that it brought the speed back; if the frames are no quicker, pixels
+    // were not what held the phone back, so the sharpness goes back up and stays there
+    if (this.probe) {
+      if (ft.length < 120) return;
+      var now = avg(120), pr = this.probe; this.probe = null;
+      if (now > pr.avg * 0.85) {
+        this.ctxNoGain[key] = true; this.renderScale = pr.from; ft.length = 0; this.resize();
+        console.info('LG sharpness back to ' + pr.from.toFixed(2) + ' (' + key + '): lower did not make it faster');
+      }
+      return;
+    }
+    if (!this.ctxNoGain[key] && ft.length >= 90 && avg(90) > 0.024 && this.renderScale > 1.05) {
       bad[this.renderScale.toFixed(2)] = (bad[this.renderScale.toFixed(2)] || 0) + 1;
+      this.probe = { from: this.renderScale, avg: avg(90) };
       this.renderScale = Math.max(1, Math.round((this.renderScale - 0.25) * 100) / 100); ft.length = 0; this.resize();
-      console.info('LG sharpness down to ' + this.renderScale.toFixed(2));
+      console.info('LG sharpness down to ' + this.renderScale.toFixed(2) + ' (' + key + ')');
     } else if (ft.length >= 300 && avg(300) < 0.019 && this.renderScale < max - 0.01) {
       var up = Math.min(max, Math.round((this.renderScale + 0.25) * 100) / 100);
-      if ((bad[up.toFixed(2)] || 0) < 2) { this.renderScale = up; ft.length = 0; this.resize(); console.info('LG sharpness up to ' + up.toFixed(2)); }
+      if ((bad[up.toFixed(2)] || 0) < 2) { this.renderScale = up; ft.length = 0; this.resize(); console.info('LG sharpness up to ' + up.toFixed(2) + ' (' + key + ')'); }
     }
   };
 

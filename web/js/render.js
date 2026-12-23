@@ -33,7 +33,7 @@
 
   var FS_COMP = '#version 300 es\nprecision highp float;\n' +
     'in vec2 v_uv; out vec4 o;\n' +
-    'uniform sampler2D u_fluid, u_sdf, u_mat, u_heat;\n' +
+    'uniform sampler2D u_fluid, u_sdf, u_mat, u_heat, u_sky;\n' +
     'uniform mat3 u_s2w; uniform vec2 u_res, u_lvl, u_fluidTexel; uniform float u_time, u_angle, u_scale, u_thresh;\n' +
     'uniform vec3 u_bgA, u_bgB, u_accent, u_wall, u_wallRim;\n' +
     'uniform vec4 u_cupRect[4]; uniform vec4 u_cupCol[4]; uniform vec4 u_cupState[4]; uniform int u_cups;\n' +
@@ -42,17 +42,12 @@
     'vec2 toWorld(vec2 px){ return (u_s2w*vec3(px,1.)).xy; }\n' +
     'float sdfAt(vec2 w){ vec2 uv = w/u_lvl; if(uv.x<0.||uv.y<0.||uv.x>1.||uv.y>1.) return 1.0 + max(max(-uv.x,uv.x-1.),max(-uv.y,uv.y-1.))*u_lvl.x; return texture(u_sdf, uv).r*2.-1.; }\n' +
     'int matAt(vec2 w){ vec2 uv = w/u_lvl; if(uv.x<0.||uv.y<0.||uv.x>1.||uv.y>1.) return 0; return int(texture(u_mat, uv).r*255.+0.5); }\n' +
+    // the slowly drifting sky (gradient and aurora) comes from a small texture drawn once a frame
+    // (see SKY below); only the twinkling stars are worked out per pixel
     'vec3 background(vec2 px){\n' +
-    ' vec2 uv = px/u_res; float t = u_time*0.03;\n' +
-    ' if(u_look==2) return vec3(0.0,0.03,0.012) + vec3(0.0,0.025,0.01)*(1.-uv.y);\n' +
-    ' vec3 c = u_look==1 ? mix(mix(vec3(0.975,0.982,1.0), u_accent, 0.07), mix(vec3(0.86,0.9,0.95), u_accent, 0.2), smoothstep(0.,1.,uv.y)) : mix(u_bgA, u_bgB, smoothstep(0.,1.,uv.y));\n' +
-    ' vec2 q = vec2(uv.x*1.6, uv.y*2.2);\n' +
-    ' float a = fbm(q + vec2(t, -t*0.7)); float b = fbm(q*1.7 - vec2(t*1.3, t*0.4) + a);\n' +
-    ' float aur = smoothstep(0.35,0.95,b) * (0.6+0.4*sin(uv.x*6.+u_time*0.2));\n' +
-    ' if(u_look==1) return mix(c, u_accent*0.75, aur*0.1);\n' +
-    ' c += u_accent * aur * 0.22;\n' +
-    ' float stars = step(0.9965, hash(floor(px/2.))) * (0.5+0.5*sin(u_time*2.+hash(floor(px/2.)+3.)*40.));\n' +
-    ' c += vec3(stars)*0.35;\n' +
+    ' vec3 c = texture(u_sky, vec2(px.x/u_res.x, 1.-px.y/u_res.y)).rgb;\n' +
+    ' if(u_look==0){ float stars = step(0.9965, hash(floor(px/2.))) * (0.5+0.5*sin(u_time*2.+hash(floor(px/2.)+3.)*40.));\n' +
+    '   c += vec3(stars)*0.35; }\n' +
     ' return c; }\n' +
     'vec2 rotS(vec2 v){ float c=cos(u_angle), s=sin(u_angle); return vec2(c*v.x - s*v.y, s*v.x + c*v.y); }\n' + // world dir -> screen dir
     'void main(){\n' +
@@ -223,6 +218,32 @@
     ' o = vec4(col, emis);\n' +
     '}';
 
+  // The sky behind the board: gradient and slowly drifting aurora, without the stars. It changes so
+  // slowly across the screen that working it out once per 4x4 pixels and smoothing between them looks
+  // the same as working it out for every pixel, at a sixteenth of the cost.
+  var FS_SKY = '#version 300 es\nprecision highp float;\n' +
+    'in vec2 v_uv; out vec4 o;\n' +
+    'uniform vec2 u_res; uniform float u_time; uniform int u_look; uniform vec3 u_bgA, u_bgB, u_accent;\n' +
+    NOISE + '\n' +
+    'void main(){ vec2 px = vec2(v_uv.x*u_res.x, (1.-v_uv.y)*u_res.y);\n' +
+    ' vec2 uv = px/u_res; float t = u_time*0.03;\n' +
+    ' if(u_look==2){ o = vec4(vec3(0.0,0.03,0.012) + vec3(0.0,0.025,0.01)*(1.-uv.y), 1.); return; }\n' +
+    ' vec3 c = u_look==1 ? mix(mix(vec3(0.975,0.982,1.0), u_accent, 0.07), mix(vec3(0.86,0.9,0.95), u_accent, 0.2), smoothstep(0.,1.,uv.y)) : mix(u_bgA, u_bgB, smoothstep(0.,1.,uv.y));\n' +
+    ' vec2 q = vec2(uv.x*1.6, uv.y*2.2);\n' +
+    ' float a = fbm(q + vec2(t, -t*0.7)); float b = fbm(q*1.7 - vec2(t*1.3, t*0.4) + a);\n' +
+    ' float aur = smoothstep(0.35,0.95,b) * (0.6+0.4*sin(uv.x*6.+u_time*0.2));\n' +
+    ' if(u_look==1) c = mix(c, u_accent*0.75, aur*0.1); else c += u_accent * aur * 0.22;\n' +
+    ' o = vec4(c, 1.); }';
+
+  // frosted glass behind the menu and game buttons: the finished scene, shrunk and blurred, shown
+  // through the buttons by the final pass (the same look as the browser's backdrop blur, without the
+  // browser blurring each button again every frame)
+  var FS_DOWN = '#version 300 es\nprecision mediump float;\n' +
+    'in vec2 v_uv; uniform sampler2D u_tex; uniform vec2 u_texel; out vec4 o;\n' +
+    'void main(){ vec3 s = vec3(0.);\n' +
+    ' for(int j=-1;j<=1;j+=2) for(int i=-1;i<=1;i+=2) s += texture(u_tex, v_uv+vec2(float(i),float(j))*u_texel).rgb;\n' +
+    ' o = vec4(s/4., 1.); }';
+
   var VS_FX = '#version 300 es\n' +
     'layout(location=0) in vec2 a_corner; layout(location=1) in vec4 a_a; layout(location=2) in vec4 a_c;\n' +
     'uniform mat3 u_w2c; uniform vec2 u_px;\n' +
@@ -258,8 +279,9 @@
     ' o = vec4(c,1.); }';
 
   var FS_FINAL = '#version 300 es\nprecision highp float;\n' +
-    'in vec2 v_uv; uniform sampler2D u_scene, u_bloom; uniform vec2 u_res; uniform float u_time, u_bloomAmt, u_fade; uniform int u_look;\n' +
+    'in vec2 v_uv; uniform sampler2D u_scene, u_bloom, u_frost; uniform vec2 u_res; uniform float u_time, u_bloomAmt, u_fade; uniform int u_look;\n' +
     'uniform vec4 u_wave[3];\n' + // x,y (uv), radius, strength
+    'uniform vec4 u_gr[16]; uniform vec2 u_ga[16]; uniform int u_gn;\n' + // glass: rect (x0,y0,x1,y1 px, y down), (corner radius px, opacity)
     'out vec4 o;\n' +
     'float hash(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }\n' +
     'void main(){ vec2 uv = v_uv; vec2 asp = vec2(u_res.x/u_res.y, 1.);\n' +
@@ -267,14 +289,18 @@
     '   float band = exp(-pow((r-wv.z)*18.,2.)); uv -= normalize(dv+1e-5)/asp*band*wv.w*0.02; }\n' +
     ' vec2 cc = uv-0.5; float ca = dot(cc,cc)*0.006;\n' +
     ' vec3 col; col.r = texture(u_scene, uv+cc*ca*4.).r; col.g = texture(u_scene, uv).g; col.b = texture(u_scene, uv-cc*ca*4.).b;\n' +
+    ' float g = 0.; vec2 gp = vec2(gl_FragCoord.x, u_res.y-gl_FragCoord.y);\n' +
+    ' for(int i=0;i<16;i++){ if(i>=u_gn) break; vec4 r = u_gr[i]; vec2 hs = (r.zw-r.xy)*0.5; float rad = min(u_ga[i].x, min(hs.x,hs.y));\n' +
+    '   vec2 q = abs(gp-(r.xy+r.zw)*0.5)-hs+rad; float d = length(max(q,0.))+min(max(q.x,q.y),0.)-rad; g = max(g, clamp(0.5-d,0.,1.)*u_ga[i].y); }\n' +
+    ' if(g>0.) col = mix(col, texture(u_frost, uv).rgb, g);\n' +
     ' vec3 bl = texture(u_bloom, uv).rgb;\n' +
     ' col += bl*u_bloomAmt;\n' +
     ' float vig = smoothstep(1.15, 0.35, length(cc*vec2(1.0,0.85))*1.25);\n' +
     ' col *= mix(u_look==1 ? 0.86 : 0.55, 1.0, vig);\n' +
     ' if(u_look==1) col = min(col, vec3(1.)); else col = col/(1.+col*0.12);\n' + // soft tonemap
-    ' if(u_look==2) col *= 0.84 + 0.16*step(1.0, mod(gl_FragCoord.y, 3.0));\n' + // scanlines
+    ' if(u_look==2) col *= mix(0.84 + 0.16*step(1.0, mod(gl_FragCoord.y, 3.0)), 0.947, g);\n' + // scanlines (blurred to their average under glass)
     ' col = pow(col, vec3(0.95));\n' +
-    ' col += (hash(gl_FragCoord.xy + fract(u_time)*100.)-0.5)*0.025;\n' +
+    ' col += (hash(gl_FragCoord.xy + fract(u_time)*100.)-0.5)*0.025*(1.-g);\n' +
     ' o = vec4(col*u_fade, 1.); }';
 
   function compile(gl, type, src) {
@@ -312,6 +338,9 @@
     this.pBright = program(gl, VS_FULL, FS_BRIGHT);
     this.pBlur = program(gl, VS_FULL, FS_BLUR);
     this.pFinal = program(gl, VS_FULL, FS_FINAL);
+    this.pSky = program(gl, VS_FULL, FS_SKY);
+    this.pDown = program(gl, VS_FULL, FS_DOWN);
+    this.glass = null; // {n, rects: Float32Array(64), extra: Float32Array(32), blur: px} set by the game each frame
 
     // geometry
     this.vaoFull = gl.createVertexArray(); gl.bindVertexArray(this.vaoFull);
@@ -374,12 +403,15 @@
     if (this.w === w && this.h === h) return;
     this.w = w; this.h = h;
     this.canvas.width = w; this.canvas.height = h;
-    ['tFluid', 'tScene', 'tB1', 'tB2'].forEach(function (k) { this.freeTarget(this[k]); this[k] = null; }, this);
+    ['tFluid', 'tScene', 'tB1', 'tB2', 'tSky', 'tF1', 'tF2'].forEach(function (k) { this.freeTarget(this[k]); this[k] = null; }, this);
     var fs = 0.5;
     this.tFluid = this.makeTarget(Math.max(2, Math.round(w * fs)), Math.max(2, Math.round(h * fs)), true);
     this.tScene = this.makeTarget(w, h, false);
     this.tB1 = this.makeTarget(Math.max(2, w >> 2), Math.max(2, h >> 2), false);
     this.tB2 = this.makeTarget(Math.max(2, w >> 2), Math.max(2, h >> 2), false);
+    this.tSky = this.makeTarget(Math.max(2, Math.ceil(w / 4)), Math.max(2, Math.ceil(h / 4)), true);
+    this.tF1 = this.makeTarget(Math.max(2, w >> 2), Math.max(2, h >> 2), false);
+    this.tF2 = this.makeTarget(Math.max(2, w >> 2), Math.max(2, h >> 2), false);
   };
 
   Renderer.prototype.uploadLevel = function (sim) {
@@ -441,6 +473,9 @@
 
   Renderer.prototype.render = function (sim, view, fx, time, dt) {
     var gl = this.gl, theme = this.theme || LG.THEMES[0];
+    // graphics chip time, for the frame rate readout, where the phone allows measuring it
+    var tq = this.timeGpu ? this.gpuQ() : null;
+    if (tq) gl.beginQuery(tq.ext.TIME_ELAPSED_EXT, tq.q);
     this.uploadLevel(sim);
     this.uploadHeat(sim);
     var M = this.matrices(view);
@@ -467,6 +502,16 @@
       gl.disable(gl.BLEND);
     }
 
+    // ---- sky (a sixteenth of the pixels) ----
+    var accent = this.look === 2 ? LG.GEEK_GREEN : theme.accent;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.tSky.fb);
+    gl.viewport(0, 0, this.tSky.w, this.tSky.h);
+    var S = this.pSky; gl.useProgram(S.p);
+    gl.uniform2f(S.u.u_res, this.w, this.h); gl.uniform1f(S.u.u_time, time); gl.uniform1i(S.u.u_look, this.look | 0);
+    gl.uniform3fv(S.u.u_bgA, theme.bgA); gl.uniform3fv(S.u.u_bgB, theme.bgB); gl.uniform3fv(S.u.u_accent, accent);
+    gl.bindVertexArray(this.vaoFull);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+
     // ---- composite ----
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.tScene.fb);
     gl.viewport(0, 0, this.w, this.h);
@@ -476,13 +521,14 @@
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.texSdf); gl.uniform1i(U.u_sdf, 1);
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.texMat); gl.uniform1i(U.u_mat, 2);
     gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, this.texHeat); gl.uniform1i(U.u_heat, 3);
+    gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, this.tSky.tex); gl.uniform1i(U.u_sky, 4);
     gl.uniformMatrix3fv(U.u_s2w, false, M.s2w);
     gl.uniform2f(U.u_res, this.w, this.h);
     gl.uniform2f(U.u_lvl, sim.W, sim.H);
     gl.uniform2f(U.u_fluidTexel, 1 / this.tFluid.w, 1 / this.tFluid.h);
     gl.uniform1f(U.u_time, time); gl.uniform1f(U.u_angle, view.angle);
     gl.uniform1f(U.u_scale, view.scale); gl.uniform1f(U.u_thresh, 0.32);
-    gl.uniform3fv(U.u_bgA, theme.bgA); gl.uniform3fv(U.u_bgB, theme.bgB); gl.uniform3fv(U.u_accent, this.look === 2 ? LG.GEEK_GREEN : theme.accent);
+    gl.uniform3fv(U.u_bgA, theme.bgA); gl.uniform3fv(U.u_bgB, theme.bgB); gl.uniform3fv(U.u_accent, accent);
     gl.uniform1i(U.u_look, this.look | 0);
     gl.uniform3fv(U.u_wall, theme.wall); gl.uniform3fv(U.u_wallRim, theme.rim);
     gl.uniform3fv(U.u_fc, LG.FLUID_COLORS_FLAT);
@@ -535,6 +581,26 @@
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
 
+    // ---- frosted glass under the buttons: the scene shrunk to a quarter and blurred ----
+    var G = this.glass, gn = G && G.n > 0 ? Math.min(16, G.n) : 0;
+    if (gn) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.tF1.fb); gl.viewport(0, 0, this.tF1.w, this.tF1.h);
+      gl.useProgram(this.pDown.p);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tScene.tex);
+      gl.uniform1i(this.pDown.u.u_tex, 0); gl.uniform2f(this.pDown.u.u_texel, 1 / this.w, 1 / this.h);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      // three blur passes; their spread is set so the total matches the buttons' blur radius
+      var a = Math.max(0.3, (G.blur || 0) / 4 / 4.4);
+      gl.useProgram(this.pBlur.p); gl.uniform1i(this.pBlur.u.u_tex, 0);
+      for (var gp = 0; gp < 3; gp++) {
+        var sp = a * (1 + gp * 0.5);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, this.tF2.fb); gl.bindTexture(gl.TEXTURE_2D, this.tF1.tex);
+        gl.uniform2f(this.pBlur.u.u_dir, sp / this.tF1.w, 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, this.tF1.fb); gl.bindTexture(gl.TEXTURE_2D, this.tF2.tex);
+        gl.uniform2f(this.pBlur.u.u_dir, 0, sp / this.tF1.h); gl.drawArrays(gl.TRIANGLES, 0, 3);
+      }
+    }
+
     // ---- final ----
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, this.w, this.h);
@@ -542,6 +608,9 @@
     gl.useProgram(F.p);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tScene.tex); gl.uniform1i(F.u.u_scene, 0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.tB1.tex); gl.uniform1i(F.u.u_bloom, 1);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.tF1.tex); gl.uniform1i(F.u.u_frost, 2);
+    gl.uniform1i(F.u.u_gn, gn);
+    if (gn) { gl.uniform4fv(F.u.u_gr, G.rects); gl.uniform2fv(F.u.u_ga, G.extra); }
     gl.uniform2f(F.u.u_res, this.w, this.h); gl.uniform1f(F.u.u_time, time);
     gl.uniform1f(F.u.u_bloomAmt, [1.25, 0.35, 1.0][this.look | 0]); gl.uniform1i(F.u.u_look, this.look | 0); gl.uniform1f(F.u.u_fade, this.fade);
     var wv = new Float32Array(12);
@@ -552,6 +621,26 @@
     for (i = 0; i < this.waves.length; i++) { var q = this.waves[i]; wv.set([q.x, q.y, q.r, q.s], i * 4); }
     gl.uniform4fv(F.u.u_wave, wv);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (tq) { gl.endQuery(tq.ext.TIME_ELAPSED_EXT); tq.busy = true; }
+  };
+
+  // one timer query in flight at a time; returns it when it is free to start again
+  Renderer.prototype.gpuQ = function () {
+    var gl = this.gl;
+    if (this.gpuT === undefined) {
+      var ext = null; try { ext = gl.getExtension('EXT_disjoint_timer_query_webgl2'); } catch (e) { }
+      this.gpuT = ext ? { ext: ext, q: gl.createQuery(), busy: false } : null;
+      this.gpuMs = null;
+    }
+    var T = this.gpuT; if (!T) return null;
+    if (T.busy) {
+      if (!gl.getQueryParameter(T.q, gl.QUERY_RESULT_AVAILABLE)) return null;
+      var dis = gl.getParameter(T.ext.GPU_DISJOINT_EXT), ns = gl.getQueryParameter(T.q, gl.QUERY_RESULT);
+      T.busy = false;
+      if (!dis) { var ms = ns / 1e6; this.gpuMs = this.gpuMs == null ? ms : this.gpuMs * 0.8 + ms * 0.2; }
+      if ((this.gpuSkip = (this.gpuSkip || 0) + 1) % 4) return null; // measure every few frames
+    }
+    return T;
   };
 
   // Reads back a few pixels to check the pipeline really draws. Call right after render().
