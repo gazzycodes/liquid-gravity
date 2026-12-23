@@ -18,7 +18,7 @@ for (const s of steps) {
   if (s.wait) await p.waitForTimeout(s.wait);
   if (s.eval) { const r = await p.evaluate(s.eval); if (r !== undefined) logs.push('eval: ' + JSON.stringify(r)); }
   if (s.click) await p.mouse.click(s.click[0], s.click[1]);
-  if (s.shot) await p.screenshot({ path: path.join(out, s.shot) });
+  if (s.shot) await p.screenshot({ path: path.join(out, s.shot), timeout: 120000 });
 }
 console.log(logs.join('\n'));
 await b.close();

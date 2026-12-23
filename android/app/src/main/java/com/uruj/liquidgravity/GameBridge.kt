@@ -88,6 +88,15 @@ class GameBridge(private val activity: Activity, private val ads: () -> Ads?, pr
     @JavascriptInterface
     fun isAndroid(): Boolean = true
 
+    /** The screen's refresh rate now and the highest it supports, as "now,max" (for the frame rate readout). */
+    @JavascriptInterface
+    fun displayHz(): String = try {
+        @Suppress("DEPRECATION")
+        val d = activity.windowManager.defaultDisplay
+        val max = d.supportedModes.maxOfOrNull { it.refreshRate } ?: d.refreshRate
+        Math.round(d.refreshRate).toString() + "," + Math.round(max).toString()
+    } catch (e: Exception) { "" }
+
     @JavascriptInterface
     fun version(): String = try {
         activity.packageManager.getPackageInfo(activity.packageName, 0).versionName ?: ""
