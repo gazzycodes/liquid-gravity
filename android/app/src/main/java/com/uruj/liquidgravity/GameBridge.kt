@@ -133,4 +133,7 @@ class GameBridge(private val activity: Activity, private val ads: () -> Ads?, pr
 
     @JavascriptInterface
     fun cloudPull(id: Int) { cloud()?.pull(id) }
+
+    @JavascriptInterface
+    fun cloudDelete(id: Int, boards: String) { cloud()?.deleteAccount(id, boards) }
 }

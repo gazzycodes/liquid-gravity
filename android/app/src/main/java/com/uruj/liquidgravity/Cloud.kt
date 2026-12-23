@@ -32,7 +32,7 @@ import java.util.concurrent.Executors
  *
  * Firestore layout (rules in firestore.rules at the repo root):
  *   users/{uid}                  { save: "<json>", at }
- *   boards/{board}/scores/{uid}  { name, score, at }   board = daily-N, weekly-N or endless
+ *   boards/{board}/scores/{uid}  { name, score, at }   board = daily-N, weekly-N, endless or league-N
  */
 class Cloud(private val activity: Activity, private val web: WebView) {
     private val auth by lazy { FirebaseAuth.getInstance() }
@@ -89,7 +89,8 @@ class Cloud(private val activity: Activity, private val web: WebView) {
             .addOnSuccessListener { done(id, JSONObject().put("ok", true).toString()) }
             .addOnFailureListener { e ->
                 // the database turns away a score that doesn't beat the one already there
-                if (e is FirebaseFirestoreException && e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) done(id, err("not-better"))
+                // (league points only ever go up, so a refusal there means the league rules aren't live yet)
+                if (e is FirebaseFirestoreException && e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) done(id, err(if (board.startsWith("league-")) "denied" else "not-better"))
                 else fail(id, "submit", e)
             }
     }
@@ -134,7 +135,38 @@ class Cloud(private val activity: Activity, private val web: WebView) {
 
     private fun fail(id: Int, where: String, e: Exception) {
         Log.i(TAG, "$where: ${e.javaClass.simpleName} ${e.message}")
-        done(id, err(where))
+        done(id, err(if (e is FirebaseFirestoreException && e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) "denied" else where))
+    }
+
+    /**
+     * Deletes the player's scores on the boards named (comma separated), their cloud save, and then
+     * their sign-in account itself. Google may ask for a fresh sign-in before an account can go: then
+     * the answer is why = "relogin", and the game signs in again and calls this once more.
+     */
+    fun deleteAccount(id: Int, boards: String) {
+        val u = auth.currentUser ?: run { done(id, err("signed-out")); return }
+        val names = boards.split(",").map { it.trim() }.filter { BOARD.matches(it) }.distinct()
+        val tasks = names.map { b -> db.collection("boards").document(b).collection("scores").document(u.uid).delete() } +
+            db.collection("users").document(u.uid).delete()
+        com.google.android.gms.tasks.Tasks.whenAllComplete(tasks).addOnCompleteListener { all ->
+            val failed = (all.result ?: emptyList()).count { !it.isSuccessful }
+            if (failed > 0) {
+                val denied = (all.result ?: emptyList()).any { t -> !t.isSuccessful && (t.exception as? FirebaseFirestoreException)?.code == FirebaseFirestoreException.Code.PERMISSION_DENIED }
+                done(id, JSONObject().put("ok", false).put("why", if (denied) "denied" else "data").put("failed", failed).toString()); return@addOnCompleteListener
+            }
+            u.delete()
+                .addOnSuccessListener {
+                    try { creds.clearCredentialStateAsync(ClearCredentialStateRequest(), null, pool, object : CredentialManagerCallback<Void?, ClearCredentialException> {
+                        override fun onResult(result: Void?) {}
+                        override fun onError(e: ClearCredentialException) {}
+                    }) } catch (_: Exception) { }
+                    done(id, JSONObject().put("ok", true).put("boards", names.size).toString())
+                }
+                .addOnFailureListener { e ->
+                    Log.i(TAG, "delete: ${e.javaClass.simpleName} ${e.message}")
+                    done(id, err(if (e is com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException) "relogin" else "account"))
+                }
+        }
     }
 
     private fun err(why: String) = JSONObject().put("ok", false).put("why", why).toString()
@@ -148,7 +180,7 @@ class Cloud(private val activity: Activity, private val web: WebView) {
         private const val TAG = "LiquidGravityCloud"
         // OAuth web client of the liquid-gravity Firebase project (public by design)
         private const val WEB_CLIENT_ID = "505500199013-vr4dfgoem1sefvap3l8o67v17vfihihn.apps.googleusercontent.com"
-        private val BOARD = Regex("^(daily-[0-9]{1,6}|weekly-[0-9]{1,5}|endless)$")
+        private val BOARD = Regex("^(daily-[0-9]{1,6}|weekly-[0-9]{1,5}|endless|league-[0-9]{1,5})$")
 
         /** Only a first name goes on the boards. */
         fun firstName(full: String?): String = (full ?: "").trim().split(Regex("\\s+")).firstOrNull()?.take(20)?.ifBlank { null } ?: "Player"

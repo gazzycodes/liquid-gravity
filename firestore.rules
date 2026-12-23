@@ -4,9 +4,9 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // each player's own cloud save: only they can read or write it
+    // each player's own cloud save: only they can read, write or delete it
     match /users/{uid} {
-      allow read: if request.auth != null && request.auth.uid == uid;
+      allow read, delete: if request.auth != null && request.auth.uid == uid;
       allow write: if request.auth != null && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['save', 'at'])
         && request.resource.data.save is string
@@ -15,25 +15,28 @@ service cloud.firestore {
     }
 
     // leaderboards: signed-in players can read; each player writes only their own row,
-    // and a new score must beat the old one (fewer taps for daily and weekly, more levels for endless)
+    // and a new score must beat the old one (fewer taps for daily and weekly; more levels for
+    // endless; more points for the weekly league). Players can delete their own rows.
     match /boards/{board}/scores/{uid} {
-      allow read: if request.auth != null
-        && board.matches('^(daily-[0-9]{1,6}|weekly-[0-9]{1,5}|endless)$');
+      allow read: if request.auth != null && board.matches(BOARDS());
       allow create: if validScore(board, uid);
       allow update: if validScore(board, uid)
-        && (board == 'endless'
+        && (board == 'endless' || board.matches('^league-[0-9]{1,5}$')
             ? request.resource.data.score > resource.data.score
             : request.resource.data.score < resource.data.score);
-      allow delete: if false;
+      allow delete: if request.auth != null && request.auth.uid == uid && board.matches(BOARDS());
     }
+
+    function BOARDS() { return '^(daily-[0-9]{1,6}|weekly-[0-9]{1,5}|endless|league-[0-9]{1,5})$'; }
 
     function validScore(board, uid) {
       let d = request.resource.data;
       return request.auth != null && request.auth.uid == uid
-        && board.matches('^(daily-[0-9]{1,6}|weekly-[0-9]{1,5}|endless)$')
+        && board.matches(BOARDS())
         && d.keys().hasOnly(['name', 'score', 'at'])
         && d.name is string && d.name.size() > 0 && d.name.size() <= 20
-        && d.score is int && d.score >= 0 && d.score <= 5000
+        && d.score is int && d.score >= 0
+        && d.score <= (board.matches('^league-[0-9]{1,5}$') ? 100000 : 5000)
         && d.at == request.time;
     }
   }

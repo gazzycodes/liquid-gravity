@@ -48,12 +48,15 @@ function coach(st) {
     if (r.par !== null && r.par !== undefined) return { won: true, nodes };
     const p = !r.tooBig && !r.cut; proven = proven && p;
     if (!p) clear = Math.min(clear, r.tooBig ? s.depth - 1 : s.depth);
+    // FAST: once one roll can't prove it, the game can't show a game over here, which is all the
+    // standing rule is about; the 'no way in N taps' bar is then counted but not checked
+    if (FAST && !proven) return { won: false, proven: false, clear, nodes, rough: true };
   }
   return { won: false, proven, clear: proven ? 0 : clear, nodes };
 }
 
 const a = +(process.argv[2] || 0), b = +(process.argv[3] || LEVELS.length - 1);
-let asked = 0, wins = 0, gameOver = 0, wrong = 0, far = 0, wrongFar = 0, unknown = 0, verifyBig = 0, otherRoll = 0;
+let roughFar = 0, asked = 0, wins = 0, gameOver = 0, wrong = 0, far = 0, wrongFar = 0, unknown = 0, verifyBig = 0, otherRoll = 0;
 // STRIDE=n checks every nth board (the endless pool's boards are big, and each proof takes minutes)
 const STRIDE = Math.max(1, +(process.env.STRIDE || 1));
 // FAST=1 (big boards): every game over still gets the full exact search; a 'no way in N taps' bar
@@ -82,6 +85,7 @@ for (let i = a; i <= b && i < LEVELS.length; i += STRIDE) {
       const o = FAST ? { result: {} } : search(st, 40, 1500, false, 7), or = o.result || {};
       if (or.par !== null && or.par !== undefined) { otherRoll++; console.log('OTHER ROLL WINS', i + 1, def.name, t.why, t.taps, or.path); }
       console.log('level', i + 1, def.name || '', t.why, t.taps, 'game over (coach nodes ' + c.nodes + ', exact ' + v.nodes + (vr.tooBig ? ' too big' : ' agrees') + ')');
+    } else if (c.rough) { roughFar++;
     } else if (c.clear >= 6) {
       // "no way in the next N taps": an exact search to N taps must find no win either
       far++;
@@ -95,4 +99,4 @@ for (let i = a; i <= b && i < LEVELS.length; i += STRIDE) {
   }
   console.log('level', i + 1, 'done');
 }
-console.log(JSON.stringify({ a, b, asked, wins, gameOver, wrongGameOver: wrong, far, wrongFar, unknown, exactGaveUp: verifyBig, otherRollWins: otherRoll }));
+console.log(JSON.stringify({ a, b, asked, wins, gameOver, wrongGameOver: wrong, far, wrongFar, unknown, exactGaveUp: verifyBig, otherRollWins: otherRoll, notGameOverUnchecked: roughFar }));
