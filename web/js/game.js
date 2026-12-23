@@ -834,7 +834,9 @@
     if (raw > 2 && raw < 60) { var rw = this.rawDts || (this.rawDts = []); rw.push(raw); if (rw.length > 120) rw.shift(); }
     if (this.state === 'levels' || this.state === 'maker') { this.idleT = 0; this.last = ts; return; }
     // the title runs at full speed for a while after any touch, then eases down to 30 fps
-    var titleIdle = this.state === 'title' && (ts - (this.lastInput || 0)) > 20000;
+    // ...and also while a card (how to play, settings, leaders and so on) covers it
+    if (!this.coverAt || ts - this.coverAt > 400) { this.coverAt = ts; this.covered = !!document.querySelector('section.screen.show[id^="overlay-"]'); }
+    var titleIdle = this.state === 'title' && ((ts - (this.lastInput || 0)) > 20000 || this.covered);
     var gap = titleIdle ? 33 : ((this.idleT || 0) > 1.5 ? 50 : 0);
     if (gap && ts - this.last < gap - 4) return;
     // 90, 120 and 144 Hz screens: the physics moves 60 times a second, so a frame that would show
