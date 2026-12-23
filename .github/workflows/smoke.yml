@@ -51,13 +51,8 @@ jobs:
             sleep 4
             adb exec-out screencap -p > s1b_home.png
             # on the emulator's software graphics a tap can take a few seconds to land: try a few times
-            for t in 1 2 3; do
-              adb shell input tap 540 1540
-              sleep 8
-              adb logcat -d -s LiquidGravity:I | grep -q "LG level" && break
-              adb shell input tap 325 1718
-              sleep 5
-            done
+            # (the emulator runner runs each line on its own, so the loop stays on one line)
+            for t in 1 2 3; do adb shell input tap 540 1540; sleep 8; adb logcat -d -s LiquidGravity:I | grep -q "LG level" && break; adb shell input tap 325 1718; sleep 5; done
             adb exec-out screencap -p > s2_level.png
             # a new-element card may cover the board on a fresh install; a tap on its backdrop closes it
             adb shell input tap 900 2250
