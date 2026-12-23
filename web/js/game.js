@@ -357,6 +357,7 @@
         var lk = o.i + 1 > self.save.unlocked, st = self.save.stars[o.i] || 0;
         if (lk) b.classList.add('locked'); else if (st) b.classList.add('done');
         if (o.i === cur && !lk) { b.classList.add('current'); scrollTo = sec; }
+        if (LG.LEVELS[o.i].boss) b.classList.add('boss');
         b.style.left = pts[k][0] + '%'; b.style.top = pts[k][1] + 'px';
         b.style.setProperty('--fill', (st ? 30 + st * 22 : 0) + '%');
         b.innerHTML = '<span class="liq"></span>' + (lk ? '<svg class="lock" viewBox="0 0 24 24"><use href="#i-lock"/></svg>' : '<span class="n">' + (o.i + 1) + '</span>') +
@@ -383,7 +384,7 @@
     this.loadSim(LG.LEVELS[i]);
     this.show('hud');
     this.updateHud();
-    this.meet(this.def.hint);
+    this.meet(this.def.boss ? 'Boss level: fill every cup in ' + this.def.limit + ' taps or fewer.' : this.def.hint, this.def.boss ? 3200 : undefined);
   };
 
   Game.prototype.playCustom = function (def, msg, autoPath) {
@@ -534,7 +535,9 @@
     // three stars that drop away as taps pass par and par + 2; no limit on taps
     var par = this.def.par || 0, html = '', st = par ? this.starsFor(Math.max(this.taps, 0)) : 3;
     for (var p = 0; p < 3; p++) html += '<svg class="' + (p < st ? '' : 'off') + '"><use href="#i-star"/></svg>';
-    $('hud-pips').innerHTML = html + '<b>PAR ' + (par || '?') + '</b>' + (this.mode === 'endless' ? '<b class="spare">SPARE ' + Math.max(0, this.run.spare) + '</b>' : '');
+    var left = this.def.limit ? Math.max(0, this.def.limit - this.taps) : null;
+    $('hud-pips').innerHTML = html + '<b>PAR ' + (par || '?') + '</b>' + (this.mode === 'endless' ? '<b class="spare">SPARE ' + Math.max(0, this.run.spare) + '</b>' : '') +
+      (left !== null ? '<b class="boss' + (left <= 1 ? ' low' : '') + '">BOSS \u00b7 ' + left + ' LEFT</b>' : '');
     // a gentle way out once a run has drifted well past par
     this._nudge = this.nudgeOn(); $('stuck').classList.toggle('show', this._nudge);
     $('hud-taps').classList.toggle('over', par && this.taps > par);
@@ -1004,6 +1007,8 @@
     this.sinceTap = (this.sinceTap || 0) + dt;
     var still = Math.abs(this.view.target - this.view.angle) < 0.02 && (sim.kineticEnergy() < 4e-5 || this.sinceTap > 4.4);
     this.stillT = still ? (this.stillT || 0) + dt : 0;
+    // a boss level is lost once its taps are used up and the liquid has come to rest
+    if (this.def.limit && this.taps >= this.def.limit && still && this.stillT > 1.2 && this.state === 'play') { this.lose('limit'); return; }
     // Surprise me plays its own solution: one tap each time the liquid settles
     if (this.auto && still && this.stillT > 0.6) {
       var a = this.auto;
@@ -1187,6 +1192,9 @@
     } else if (why === 'blocked') {
       $('res-title').textContent = 'No way through';
       $('res-sub').textContent = this.mode === 'endless' ? 'Walls now cut a cup off from the liquid it needs. That cost 2 spare taps.' : 'Walls now cut a cup off from the liquid it needs. Undo a tap or try again.';
+    } else if (why === 'limit') {
+      $('res-title').textContent = 'Out of taps';
+      $('res-sub').textContent = 'This boss gives you ' + this.def.limit + ' taps. Go back a few, or start again.';
     } else {
       $('res-title').textContent = 'Not enough left';
       $('res-sub').textContent = 'The drains took too much. The cups can no longer be filled.';
