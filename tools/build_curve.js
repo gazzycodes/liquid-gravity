@@ -16,13 +16,13 @@ const WORLDS = 7, HALF = Math.PI / 2, DT = 1 / 60, K = 150, C = 2 * Math.sqrt(K)
 const ELEMENTS = [['drain', m => /D/.test(m)], ['oil', m => /O/.test(m)], ['lava', m => /L/.test(m)], ['stone', m => /L/.test(m) && /[WI]/.test(m)],
   ['wood', m => /w/.test(m)], ['ice', m => /I/.test(m)], ['salt', m => /X/.test(m)], ['gate', m => /[ABC]/.test(m)]];
 const MORE_NAMES = [
-  ['Ripple', 'Undertow', 'Sluice', 'Wellhead', 'Backwash', 'Millrace', 'Spillway', 'Tide Mark', 'Whirlpool', 'Headwater', 'Oxbow', 'Freshet'],
-  ['Pressed Gold', 'Bergamot', 'Honeycomb', 'Lamp Black', 'Resin', 'Saffron', 'Ochre', 'Burnish', 'Tallow', 'Viscous', 'Drizzle', 'Patina'],
-  ['Kindling', 'Hearth', 'Cinderfall', 'Ash Road', 'Firebreak', 'Brazier', 'Scorch', 'Ember Gate', 'Wildfire', 'Bellows', 'Charcoal Run', 'Afterglow'],
-  ['Permafrost Gate', 'Floe Field', 'Snowmelt Run', 'Rime', 'Ice Bridge', 'Frost Line', 'Cold Snap', 'Glacial', 'Silver Thaw', 'Polar Gate', 'Icebound', 'White Night'],
-  ['Basalt', 'Obsidian', 'Fault Line', 'Keystone', 'Undercroft', 'Gateway', 'Deep Core', 'Lockstep', 'Threshold', 'Ironclad', 'Night Vault', 'Sealed Room'],
-  ['Saltworks', 'Salt Cave', 'Brine Pool', 'Crystal Run', 'Flake', 'Salt Spring', 'Tidewater', 'Salt Arch', 'Sea Salt', 'Briny Deep', 'Salt Gate', 'Pinch'],
-  ['Elixir', 'Ferment', 'Sublimate', 'Calcine', 'Amalgam', 'Volatile', 'Residue', 'Decant', 'Infusion', 'Admix', 'Last Reaction', 'Magnum']
+  ['Ripple', 'Undertow', 'Sluice', 'Wellhead', 'Backwash', 'Millrace', 'Spillway', 'Tide Mark', 'Whirlpool', 'Headwater', 'Oxbow', 'Freshet', 'Weir', 'Rill', 'Bayou', 'Gulley', 'Riverbend', 'Watershed', 'Floodplain', 'Seawall', 'Tributary', 'Delta', 'Inlet', 'Fjord', 'Cove', 'Shoal', 'Current'],
+  ['Pressed Gold', 'Bergamot', 'Honeycomb', 'Lamp Black', 'Resin', 'Saffron', 'Ochre', 'Burnish', 'Tallow', 'Viscous', 'Drizzle', 'Patina', 'Amber', 'Linseed', 'Slick', 'Varnished', 'Golden Hour', 'Sheen', 'Glossy', 'Buttered'],
+  ['Kindling', 'Hearth', 'Cinderfall', 'Ash Road', 'Firebreak', 'Brazier', 'Scorch', 'Ember Gate', 'Wildfire', 'Bellows', 'Charcoal Run', 'Afterglow', 'Ember Trail', 'Hot Coals', 'Tinderbox', 'Flare', 'Pyre', 'Scald', 'Firestorm', 'Blowtorch', 'Cinderwood', 'Heat Haze'],
+  ['Permafrost Gate', 'Floe Field', 'Snowmelt Run', 'Rime', 'Ice Bridge', 'Frost Line', 'Cold Snap', 'Glacial', 'Silver Thaw', 'Polar Gate', 'Icebound', 'White Night', 'Snowfield', 'Hailstone', 'Icicle', 'Frostbite Run', 'Thaw', 'Glacier Gate'],
+  ['Basalt', 'Obsidian', 'Fault Line', 'Keystone', 'Undercroft', 'Gateway', 'Deep Core', 'Lockstep', 'Threshold', 'Ironclad', 'Night Vault', 'Sealed Room', 'Stoneworks', 'Bedrock', 'Monolith', 'Cairn', 'Quarry', 'Granite'],
+  ['Saltworks', 'Salt Cave', 'Brine Pool', 'Crystal Run', 'Flake', 'Salt Spring', 'Tidewater', 'Salt Arch', 'Sea Salt', 'Briny Deep', 'Salt Gate', 'Pinch', 'Salt Flat', 'Brinewater', 'Salt Lick', 'Halite Run', 'Rock Salt', 'Evaporite'],
+  ['Elixir', 'Ferment', 'Sublimate', 'Calcine', 'Amalgam', 'Volatile', 'Residue', 'Decant', 'Infusion', 'Admix', 'Last Reaction', 'Magnum', 'Catalyst', 'Reagent', 'Essence', 'Distillate', 'Solvent', 'Alembic', 'Crucible Run', 'Philter']
 ];
 const key = m => m.join('');
 const diff = (a, b) => { let d = 0; const A = a.join(''), B = b.join(''); for (let i = 0; i < A.length; i++) if (A[i] !== B[i]) d++; return d; };
@@ -35,7 +35,9 @@ function plays(def, route, gap) {
   for (const ch of route) { const d = ch === 'L' ? -1 : 1; v.target += d * HALF; v.vel += d * 1.5; if (fr(gap)) return true; }
   return fr(600);
 }
-const speedProof = l => [40, 90, 160, 300].every(g => plays(l, l.path, g));
+// a boss's route has to win at an ordinary pace (90 and 160 frames between taps) and at one of
+// the extremes as well (40 or 300); the boss's tap limit leaves two taps spare for a slip
+const speedProof = l => plays(l, l.path, 90) && plays(l, l.path, 160) && (plays(l, l.path, 40) || plays(l, l.path, 300));
 
 // first pass: each world's intro levels (two per new element) and the levels it keeps (par 3+)
 const seen = new Set(), intros = [], keptOrig = [];
@@ -74,10 +76,19 @@ cands.sort((a, b) => b.par - a.par || (b.dead / Math.max(1, b.nodes)) - (a.dead 
 const extra = [], replaced = new Set(), size = [];
 for (let w = 0; w < WORLDS; w++) size[w] = keptOrig[w].length;
 const origSize = w => L.filter(l => l.chapter === w).length;
+const swapped = new Set(); // staying levels replaced by a harder copy of themselves
 for (const r of cands) {
   const w = r.world;
-  if (stay.some(o => o.chapter === w && diff(o.map, r.map) < 16)) continue;
   if (extra.some(o => o.chapter === w && diff(o.map, r.map) < 16)) continue;
+  const nearStay = stay.filter(o => o.chapter === w && diff(o.map, r.map) < 16);
+  if (nearStay.length) {
+    // a harder copy of a level that stays takes its place (never an intro level, which teaches)
+    const t = nearStay.find(o => !swapped.has(o.i) && !intros[w].some(x => x.i === o.i) && r.par > o.par);
+    if (!t || nearStay.length > 1) continue;
+    swapped.add(t.i);
+    extra.push({ name: null, chapter: w, par: r.par, gen: true, path: r.path, cups: r.cups, map: r.map, hard: r.dead / Math.max(1, r.nodes), replaces: t.name });
+    continue;
+  }
   const near = all.filter(o => o.chapter === w && !stay.some(s => s.i === o.i) && diff(o.map, r.map) < 16);
   let replaces = null;
   if (near.length) { replaces = near.find(o => !replaced.has(o.i)); if (!replaces) continue; }
@@ -95,7 +106,7 @@ for (let w = 0; w < WORLDS; w++) {
   lv.forEach(l => { delete l.boss; delete l.limit; });
   const intro = lv.filter(l => intros[w].some(x => x.i === l.i));
   const dropped = lv.filter(l => !intro.includes(l) && l.par <= 2);
-  const rest = lv.filter(l => !intro.includes(l) && l.par > 2).concat(extra.filter(e => e.chapter === w));
+  const rest = lv.filter(l => !intro.includes(l) && l.par > 2 && !swapped.has(l.i)).concat(extra.filter(e => e.chapter === w));
   rest.sort((a, b) => a.par - b.par || (a.hard || 0) - (b.hard || 0) || (a.i === undefined ? 1e9 : a.i) - (b.i === undefined ? 1e9 : b.i));
   // the boss: the hardest level whose route wins whether taps come fast or slow
   let boss = null;
@@ -105,7 +116,7 @@ for (let w = 0; w < WORLDS; w++) {
   const names = MORE_NAMES[w].slice();
   world.forEach(l => { if (!l.name) { let n = names.shift(); while (n && used.has(n)) n = names.shift(); l.name = n || ('Level ' + (out.length + 1)); used.add(l.name); } });
   world.forEach(l => out.push(l));
-  report.push({ world: w, intro: intro.length, kept: rest.length, added: extra.filter(e => e.chapter === w).length, replacing: extra.filter(e => e.chapter === w && e.replaces).length, dropped: dropped.length, boss: boss ? boss.name + ' par ' + boss.par : 'none', pars: world.map(l => l.par).join('') });
+  report.push({ world: w, intro: intro.length, kept: rest.length, added: extra.filter(e => e.chapter === w).length, replacing: extra.filter(e => e.chapter === w && e.replaces).length, swapped: lv.filter(l => swapped.has(l.i)).length, dropped: dropped.length, boss: boss ? boss.name + ' par ' + boss.par : 'none', pars: world.map(l => l.par).join('') });
 }
 const fmtCups = c => JSON.stringify(c).replace(/"(\w+)":/g, '$1: ').replace(/"/g, "'").replace(/,/g, ', ');
 let s = `/* Liquid Gravity - levels. 16x16 tiles.

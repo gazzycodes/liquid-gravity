@@ -73,6 +73,8 @@
     // levels that were taken out: the next level after the furthest one still open is open too,
     // so nobody loses their place
     if (s.unlocked - 1 > lastOpen) open = Math.min(now.length, open + 1);
+    // a player who had every level open keeps every level open, new ones included
+    if (s.order && s.unlocked > old.length) open = now.length;
     s.best = best; s.stars = stars; s.unlocked = open; s.order = now;
   }
   function saveSave(s) { try { localStorage.setItem(SAVE_KEY, JSON.stringify(s)); } catch (e) { } if (LG.cloud) LG.cloud.pushSoon(s); }
