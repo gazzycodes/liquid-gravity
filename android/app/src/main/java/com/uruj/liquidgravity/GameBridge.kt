@@ -88,6 +88,52 @@ class GameBridge(private val activity: Activity, private val ads: () -> Ads?, pr
     @JavascriptInterface
     fun isAndroid(): Boolean = true
 
+    // ---- smoothness test (temporary, remove before launch with bench.js) ----
+
+    /** Phone details for the smoothness report. No account, name or sign-in details. */
+    @JavascriptInterface
+    fun deviceInfo(): String = try {
+        val o = org.json.JSONObject()
+        o.put("maker", Build.MANUFACTURER); o.put("model", Build.MODEL)
+        o.put("android", Build.VERSION.RELEASE); o.put("sdk", Build.VERSION.SDK_INT)
+        o.put("webview", android.webkit.WebView.getCurrentWebViewPackage()?.versionName ?: "not available")
+        val pm = activity.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+        o.put("batterySaver", pm.isPowerSaveMode)
+        if (Build.VERSION.SDK_INT >= 29) o.put("heat", when (pm.currentThermalStatus) {
+            0 -> "none"; 1 -> "light"; 2 -> "moderate"; 3 -> "severe"; 4 -> "critical"; 5 -> "emergency"; 6 -> "shutdown"; else -> "unknown" })
+        else o.put("heat", "not available")
+        if (Build.VERSION.SDK_INT >= 30) { val h = pm.getThermalHeadroom(0); o.put("heatHeadroom", if (h.isNaN()) "not available" else h.toString()) }
+        else o.put("heatHeadroom", "not available")
+        val bm = activity.getSystemService(Context.BATTERY_SERVICE) as android.os.BatteryManager
+        o.put("battery", bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY))
+        o.put("charging", bm.isCharging)
+        o.put("screen", displayHz())
+        o.toString()
+    } catch (e: Exception) { "{}" }
+
+    /** Shares the smoothness report as a text file through Android's share sheet. */
+    @JavascriptInterface
+    fun shareReport(text: String) {
+        try {
+            if (text.length > 3_000_000) return
+            val dir = File(activity.cacheDir, "shared").apply { mkdirs() }
+            dir.listFiles()?.forEach { it.delete() }
+            val file = File(dir, "liquid-gravity-smoothness.txt")
+            file.writeText(text)
+            val uri = FileProvider.getUriForFile(activity, activity.packageName + ".files", file)
+            activity.runOnUiThread {
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    putExtra(Intent.EXTRA_SUBJECT, "Liquid Gravity smoothness report")
+                    clipData = ClipData.newRawUri("", uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                activity.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+            }
+        } catch (_: Exception) { }
+    }
+
     /** The screen's refresh rate now and the highest it supports, as "now,max" (for the frame rate readout). */
     @JavascriptInterface
     fun displayHz(): String = try {

@@ -634,6 +634,12 @@
     $('btn-skins-close').onclick = function () { self.audio.click(); self.armed = null; $('overlay-skins').classList.remove('show'); self.startTitle(); };
     $('btn-settings').onclick = function () { self.audio.click(); self.openSettings(); };
     $('btn-settings-close').onclick = function () { self.audio.click(); $('overlay-settings').classList.remove('show'); };
+    // smoothness test (temporary, see bench.js)
+    $('set-bench').onclick = function () {
+      self.audio.click(); $('overlay-settings').classList.remove('show');
+      if (self.bench || !LG.Bench) return;
+      self.bench = new LG.Bench(self); self.bench.start();
+    };
     [['set-sound', 'sound'], ['set-music', 'music'], ['set-haptics', 'haptics'], ['set-fps', 'fps'], ['set-oldglass', 'oldGlass'], ['set-noanim', 'noAnim']].forEach(function (p) {
       $(p[0]).onclick = function () {
         self.save[p[1]] = !self.save[p[1]]; saveSave(self.save); self.refreshSettings(); self.applySpeedTest();
@@ -876,7 +882,7 @@
     // ...and also while a card (how to play, settings, leaders and so on) covers it
     if (!this.coverAt || ts - this.coverAt > 400) { this.coverAt = ts; this.covered = !!document.querySelector('section.screen.show[id^="overlay-"]'); }
     var titleIdle = this.state === 'title' && ((ts - (this.lastInput || 0)) > 20000 || this.covered);
-    var gap = titleIdle ? 33 : ((this.idleT || 0) > 1.5 ? 50 : 0);
+    var gap = this.bench ? 0 : (titleIdle ? 33 : ((this.idleT || 0) > 1.5 ? 50 : 0)); // smoothness test: always full speed
     if (gap && ts - this.last < gap - 4) return;
     // 90, 120 and 144 Hz screens: the physics moves 60 times a second, so a frame that would show
     // no new step is skipped. Each frame drawn shows the liquid one step on, and none is wasted.
@@ -884,9 +890,10 @@
     var dt = Math.min(0.05, Math.max(0.001, (ts - this.last) / 1000)); this.last = ts;
     this.time += dt;
     var tA = performance.now();
-    this.perfContext();
+    if (this.bench) this.bench.tick(ts); // smoothness test: scripted taps and phases; sharpness held
+    else this.perfContext();
     // only frames drawn at full speed say how fast the phone is; slowed-down ones are slow on purpose
-    if (!gap && !this.wasThrottled) this.trackPerf(dt);
+    if (!gap && !this.wasThrottled && !this.bench) this.trackPerf(dt);
     this.wasThrottled = !!gap;
     // optional readout (Settings > Show frame rate): full-speed frame rate and sharpness
     if (this.save.fps && ts - (this.fpsAt || 0) > 500) {
@@ -942,6 +949,7 @@
     var calm = (this.state === 'play' || this.state === 'paused' || this.state === 'result') && Math.abs(v.target - v.angle) < 0.002 && Math.abs(v.vel) < 0.01 && !this.lastFast && !this.fx.n;
     this.idleT = calm ? (this.idleT || 0) + dt : 0;
     // time spent per frame, for the readout (full-speed frames only)
+    if (this.bench) this.bench.after(dt * 1000, tC - tB, tE - tD - (this.renderer.stallMs || 0), tF - tE, performance.now() - tA - (this.renderer.stallMs || 0)); // smoothness test
     if (this.save.fps && !gap) { var P = this.perfSum; P.n++; P.phys += tC - tB; P.draw += tE - tD - (this.renderer.stallMs || 0); P.hud += tF - tE; P.js += performance.now() - tA - (this.renderer.stallMs || 0); }
   };
 
@@ -986,7 +994,8 @@
   // through them. The browser then has no backdrop to blur again for every button on every frame.
   Game.prototype.glassFrame = function () {
     var G = this.glassBuf; G.n = 0;
-    var list = !document.body.classList.contains('gl-glass') ? null : (this.state === 'title' ? this.glassEls.title : (this.state === 'play' || this.state === 'paused' || this.state === 'result' ? this.glassEls.hud : null));
+    var list = !document.body.classList.contains('gl-glass') ? null : (this.state === 'title' ? this.glassEls.title : (this.state === 'play' || this.state === 'paused' || this.state === 'result' || this.state === 'bench' ? this.glassEls.hud : null));
+    if (this.bench && this.bench.noFrost) list = null; // smoothness test: frost off
     if (!list) { this.renderer.glass = null; return; }
     var sec = this.state === 'title' ? $('screen-title') : $('hud');
     var secOp = +getComputedStyle(sec).opacity; if (!(secOp > 0.005)) { this.renderer.glass = null; return; }
@@ -1745,6 +1754,8 @@
   // ---------- platform hooks ----------
   LG.onBack = function () {
     var g = LG.game; if (!g) return false;
+    if (g.bench) { g.bench.finish(true); return true; } // smoothness test: Back stops it
+    var ob = $('overlay-bench'); if (ob && ob.classList.contains('show')) { ob.classList.remove('show'); return true; }
     if ($('overlay-delete').classList.contains('show')) { if (!$('btn-del-go').classList.contains('busy')) $('overlay-delete').classList.remove('show'); return true; }
     if ($('overlay-settings').classList.contains('show')) { $('overlay-settings').classList.remove('show'); return true; }
     if (g.howto && g.howto.close()) return true;

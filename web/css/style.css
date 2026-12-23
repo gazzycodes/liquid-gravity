@@ -504,3 +504,14 @@ body.gl-glass #screen-title .pill, body.gl-glass #screen-title .btn.glass, body.
 body.no-anim .logo span, body.no-anim .logo span::after, body.no-anim .btn.play, body.no-anim .btn.play::after { animation-play-state: paused !important; }
 .card.hintask .hide { display: none !important; }
 #hint-drops-note { margin: 2px 4px 4px; }
+/* smoothness test (temporary, see bench.js) */
+#bench-bar { position: fixed; z-index: 90; left: 50%; top: calc(env(safe-area-inset-top) + 8px); transform: translateX(-50%); width: min(94vw, 420px); display: none; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; border-radius: 16px; background: rgba(8, 10, 24, .88); border: 1px solid var(--line); font-size: 12px; }
+#bench-bar .bb-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#bench-bar .bb-prog { position: absolute; left: 14px; right: 90px; bottom: 4px; height: 3px; border-radius: 2px; background: rgba(255,255,255,.12); overflow: hidden; }
+#bench-bar .bb-prog i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+#bench-bar .btn { padding: 8px 14px; font-size: 13px; }
+#bench-block { position: fixed; inset: 0; z-index: 89; display: none; }
+#overlay-bench { align-items: center; justify-content: center; background: rgba(3, 4, 12, .45); z-index: 70; }
+#overlay-bench .row2 { display: flex; gap: 12px; margin-top: 14px; }
+#overlay-bench .row2 .btn { flex: 1; }
+#overlay-bench #bench-sum { text-align: left; }

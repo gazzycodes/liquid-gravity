@@ -289,7 +289,7 @@
     ' o = vec4(c,1.); }';
 
   var FS_FINAL = '#version 300 es\nprecision highp float;\nprecision highp int;\n' +
-    'in vec2 v_uv; uniform sampler2D u_scene, u_bloom, u_frost; uniform vec2 u_res; uniform float u_time, u_bloomAmt, u_fade; uniform int u_look;\n' +
+    'in vec2 v_uv; uniform sampler2D u_scene, u_bloom, u_frost; uniform vec2 u_res; uniform float u_time, u_bloomAmt, u_fade, u_fringe; uniform int u_look;\n' +
     'uniform vec4 u_wave[3];\n' + // x,y (uv), radius, strength
     'uniform vec4 u_gr[16]; uniform vec2 u_ga[16]; uniform int u_gn;\n' + // glass: rect (x0,y0,x1,y1 px, y down), (corner radius px, opacity)
     'out vec4 o;\n' +
@@ -298,7 +298,7 @@
     ' for(int i=0;i<3;i++){ vec4 wv = u_wave[i]; if(wv.w<=0.) continue; vec2 dv = (uv-wv.xy)*asp; float r = length(dv);\n' +
     '   float band = exp(-pow((r-wv.z)*18.,2.)); uv -= normalize(dv+1e-5)/asp*band*wv.w*0.02; }\n' +
     ' vec2 cc = uv-0.5; float ca = dot(cc,cc)*0.006;\n' +
-    ' vec3 col; col.r = texture(u_scene, uv+cc*ca*4.).r; col.g = texture(u_scene, uv).g; col.b = texture(u_scene, uv-cc*ca*4.).b;\n' +
+    ' vec3 col; if(u_fringe > 0.){ col.r = texture(u_scene, uv+cc*ca*4.).r; col.g = texture(u_scene, uv).g; col.b = texture(u_scene, uv-cc*ca*4.).b; } else col = texture(u_scene, uv).rgb;\n' +
     ' float g = 0.; vec2 gp = vec2(gl_FragCoord.x, u_res.y-gl_FragCoord.y);\n' +
     ' for(int i=0;i<16;i++){ if(i>=u_gn) break; vec4 r = u_gr[i]; vec2 hs = (r.zw-r.xy)*0.5; float rad = min(u_ga[i].x, min(hs.x,hs.y));\n' +
     '   vec2 q = abs(gp-(r.xy+r.zw)*0.5)-hs+rad; float d = length(max(q,0.))+min(max(q.x,q.y),0.)-rad; g = max(g, clamp(0.5-d,0.,1.)*u_ga[i].y); }\n' +
@@ -351,6 +351,7 @@
     this.pSky = program(gl, VS_FULL, FS_SKY);
     this.pDown = program(gl, VS_FULL, FS_DOWN);
     this.glass = null; // {n, rects: Float32Array(64), extra: Float32Array(32), blur: px} set by the game each frame
+    this.off = {}; // smoothness test only: {bloom, fringe, sky} switched off one at a time
 
     // geometry
     this.vaoFull = gl.createVertexArray(); gl.bindVertexArray(this.vaoFull);
@@ -518,6 +519,8 @@
 
     // ---- sky (a sixteenth of the pixels) ----
     var accent = this.look === 2 ? LG.GEEK_GREEN : theme.accent;
+    var skyOn = !this.off.sky || this.skyAt !== this.tSky; this.skyAt = this.tSky;
+    if (skyOn) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.tSky.fb);
     gl.viewport(0, 0, this.tSky.w, this.tSky.h);
     var S = this.pSky; gl.useProgram(S.p);
@@ -525,6 +528,7 @@
     gl.uniform3fv(S.u.u_bgA, theme.bgA); gl.uniform3fv(S.u.u_bgB, theme.bgB); gl.uniform3fv(S.u.u_accent, accent);
     gl.bindVertexArray(this.vaoFull);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
 
     // ---- composite ----
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.tScene.fb);
@@ -578,6 +582,7 @@
 
     // ---- bloom ----
     gl.bindVertexArray(this.vaoFull);
+    if (!this.off.bloom) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.tB1.fb); gl.viewport(0, 0, this.tB1.w, this.tB1.h);
     gl.useProgram(this.pBright.p);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tScene.tex);
@@ -593,6 +598,7 @@
       gl.bindTexture(gl.TEXTURE_2D, this.tB2.tex);
       gl.uniform2f(this.pBlur.u.u_dir, 0, (1 + pass) / this.tB1.h);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
     }
 
     // ---- frosted glass under the buttons: the scene shrunk to a quarter and blurred ----
@@ -626,7 +632,7 @@
     gl.uniform1i(F.u.u_gn, gn);
     if (gn) { gl.uniform4fv(F.u.u_gr, G.rects); gl.uniform2fv(F.u.u_ga, G.extra); }
     gl.uniform2f(F.u.u_res, this.w, this.h); gl.uniform1f(F.u.u_time, time);
-    gl.uniform1f(F.u.u_bloomAmt, [1.25, 0.35, 1.0][this.look | 0]); gl.uniform1i(F.u.u_look, this.look | 0); gl.uniform1f(F.u.u_fade, this.fade);
+    gl.uniform1f(F.u.u_bloomAmt, this.off.bloom ? 0 : [1.25, 0.35, 1.0][this.look | 0]); gl.uniform1f(F.u.u_fringe, this.off.fringe ? 0 : 1); gl.uniform1i(F.u.u_look, this.look | 0); gl.uniform1f(F.u.u_fade, this.fade);
     var wv = new Float32Array(12);
     for (i = this.waves.length - 1; i >= 0; i--) {
       var w = this.waves[i]; w.r += dt * 0.9; w.s *= Math.pow(0.12, dt);
@@ -636,7 +642,7 @@
     gl.uniform4fv(F.u.u_wave, wv);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     if (tq) { gl.endQuery(tq.ext.TIME_ELAPSED_EXT); tq.busy = true; }
-    if (px1) { var t2 = performance.now(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px1); var ms2 = performance.now() - tS; this.stallMs += performance.now() - t2; this.gpuMs = this.gpuMs == null ? ms2 : this.gpuMs * 0.6 + ms2 * 0.4; this.gpuSync = true; }
+    if (px1) { var t2 = performance.now(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px1); var ms2 = performance.now() - tS; this.gpuLast = ms2; this.gpuLastAt = performance.now(); this.stallMs += performance.now() - t2; this.gpuMs = this.gpuMs == null ? ms2 : this.gpuMs * 0.6 + ms2 * 0.4; this.gpuSync = true; }
   };
 
   // one timer query in flight at a time; returns it when it is free to start again
