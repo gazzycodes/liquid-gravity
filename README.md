@@ -46,7 +46,7 @@ Purple drains swallow anything that touches them. Pink salt is a wall until wate
 
 ## Worlds
 
-169 levels in seven worlds, every one finished by the solver and every dead-end card tested seven taps deep. Each world opens with two easy levels for each element it brings in, then climbs by par (no other 1- or 2-tap levels), and ends on a boss: its hardest level whose route wins at an ordinary tap pace, with a tap limit of par + 2. `tools/build_curve.js` builds this order from the levels and generator output (`tools/gen.js`); a harder copy of a level can take that level's place under a new name. Players keep stars and their place by level name (`migrateOrder` in game.js).
+166 levels in seven worlds, every one finished by the solver and every dead-end card tested seven taps deep. Each world opens with two easy levels for each element it brings in, then climbs by par (no other 1- or 2-tap levels), and ends on a boss: its hardest level whose route wins at an ordinary tap pace, with a tap limit of par + 2. `tools/build_curve.js` builds this order from the levels and generator output (`tools/gen.js`); a harder copy of a level can take that level's place under a new name. Players keep stars and their place by level name (`migrateOrder` in game.js). Par is the fewest taps that can win when the player waits for the board to settle between taps: `tools/fix_pars.js` finds it (the same play as the dead-end check) and lowers par and the hint route where the solver's steady-pace par was higher, drops levels that turn out to need only 1 or 2 taps, and puts each world back in order.
 
 | World | Teaches |
 | --- | --- |
