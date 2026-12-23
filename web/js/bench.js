@@ -20,6 +20,9 @@
   var MAXF = 1200;
 
   function $(id) { return document.getElementById(id); }
+  // script errors since the app started, for the report (messages and places in the game's own files only)
+  var ERRORS = LG.benchErrors = [];
+  root.addEventListener('error', function (e) { if (ERRORS.length < 20) ERRORS.push(((e.message || 'error') + ' at ' + String(e.filename || '').split('/').pop() + ':' + (e.lineno || '?')).slice(0, 200)); });
   function seeded(seed) { var s = seed >>> 0 || 1; return function () { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
   function bridge() { return root.AndroidBridge || null; }
   function call(fn) { try { var b = bridge(); return b && b[fn] ? b[fn]() : null; } catch (e) { return null; } }
@@ -207,6 +210,7 @@
     L.push('Screen: ' + root.innerWidth + 'x' + root.innerHeight + ' at ' + (root.devicePixelRatio || 1) + 'x, drawn at up to ' + this.g.maxScale.toFixed(2) + 'x   Refresh now,max: ' + (d.screen || 'not available'));
     L.push('Start: heat ' + (d.heat || 'not available') + ', heat headroom ' + (d.heatHeadroom || 'not available') + ', battery saver ' + (d.batterySaver === undefined ? 'not available' : (d.batterySaver ? 'on' : 'off')) + ', battery ' + (d.battery === undefined ? 'not available' : d.battery + '%' + (d.charging ? ' charging' : '')));
     L.push('Look: ' + (this.g.save.look || 'dark') + '   Browser: ' + navigator.userAgent.replace(/\s*\(.*?\)\s*/, ' '));
+    L.push('Script errors since the app started: ' + (ERRORS.length ? ERRORS.length + '\n  ' + ERRORS.join('\n  ') : 'none'));
     L.push('Recording cost: ' + (this.costN ? (1000 * this.costMs / this.costN).toFixed(1) : '0') + ' microseconds a frame');
     L.push('');
     L.push('Times in ms per frame. med: middle frame; p95, p99: the slowest 5% and 1% start here; late: frames over 25 ms;');

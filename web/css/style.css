@@ -141,7 +141,7 @@ body.playing .tap-hint { opacity: .28; }
 .card h2 { margin: 6px 0 6px; font-weight: 800; font-size: 30px; letter-spacing: .02em; position: relative; }
 .card p { margin: 0 0 6px; color: var(--text); position: relative; }
 .card .dim { color: var(--dim); font-size: 14px; margin-bottom: 14px; }
-.result .burst { position: absolute; left: 50%; top: 58px; width: 420px; height: 420px; margin: -210px 0 0 -210px; background: repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--accent) 22%, transparent) 0 10deg, transparent 10deg 24deg); border-radius: 50%; mask: radial-gradient(circle, #000 20%, transparent 65%); -webkit-mask: radial-gradient(circle, #000 20%, transparent 65%); animation: spin 18s linear infinite; opacity: 0; transition: opacity .6s; }
+.result .burst { pointer-events: none; position: absolute; left: 50%; top: 58px; width: 420px; height: 420px; margin: -210px 0 0 -210px; background: repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--accent) 22%, transparent) 0 10deg, transparent 10deg 24deg); border-radius: 50%; mask: radial-gradient(circle, #000 20%, transparent 65%); -webkit-mask: radial-gradient(circle, #000 20%, transparent 65%); animation: spin 18s linear infinite; opacity: 0; transition: opacity .6s; }
 #overlay-result.show:not(.fail) .burst { opacity: 1; }
 @keyframes spin { to { transform: rotate(360deg); } }
 #res-stars { position: relative; display: flex; justify-content: center; gap: 10px; height: 66px; align-items: flex-end; }

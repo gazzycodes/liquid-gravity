@@ -199,7 +199,7 @@
       var ft = self.frameTimes.length ? self.frameTimes : (self.rawDts || []).map(function (x) { return x / 1000; }), avg = ft.length ? ft.reduce(function (a, b) { return a + b; }, 0) / ft.length : 0;
       console.info('LG started: ' + self.renderer.info + ', ' + (avg ? Math.round(1 / avg) : '?') + ' fps, scale ' + self.renderScale.toFixed(2));
     }, 6000);
-    requestAnimationFrame(this._loop);
+    this.rafId = requestAnimationFrame(this._loop);
   }
 
   Game.prototype.fatal = function (msg) {
@@ -872,7 +872,12 @@
   // ---------- main loop ----------
   Game.prototype.frame = function (ts) {
     if (!this.running) return;
-    requestAnimationFrame(this._loop);
+    // one game loop only. A second callback for the same screen refresh means a second loop got
+    // started (a pause and resume while a frame was still waiting, as when an ad or another app
+    // covers the game); it ends here instead of doing every frame twice.
+    if (ts === this.rafTs) return;
+    this.rafTs = ts;
+    this.rafId = requestAnimationFrame(this._loop);
     // battery: screens that cover the board draw nothing; the title draws at 30 fps,
     // and a board that has gone still drops to 20 fps until something moves again.
     // Skipped frames return at once, so they cost next to nothing.
@@ -1383,6 +1388,12 @@
     // going back to the very start is what Retry already does, so then there is one button for it
     if (this.backN && this.backN >= this.taps) this.backN = 0;
     if (why === 'noway' && this.mode !== 'endless' && !this.backN) $('res-sub').textContent = 'No taps can fill every cup from here, and none of your taps so far could be proven to still win. Start again.';
+    // the card only names a way back when it offers one
+    if (!this.backN && this.mode !== 'endless') {
+      if (why === 'blocked') $('res-sub').textContent = 'Walls now cut a cup off from the liquid it needs. Start again from the top.';
+      if (why === 'limit') $('res-sub').textContent = 'This boss gives you ' + this.def.limit + ' taps. Start again from the top.';
+    }
+    $('res-drops').textContent = ''; $('res-drops').classList.remove('show'); // nothing is earned on a loss
     $('btn-res-share').textContent = this.backN > 1 ? 'Back ' + this.backN + ' taps' : 'Undo';
     $('btn-res-share').style.display = this.backN ? '' : 'none';
     // on a loss the way back is the main button, not the level list
@@ -1775,7 +1786,9 @@
   };
   LG.onPause = function () { var g = LG.game; if (!g) return; g.running = false; g.audio.suspend(); };
   LG.onResume = function () {
-    var g = LG.game; if (!g || g.running) return; g.running = true; g.last = performance.now(); g.audio.resume(); requestAnimationFrame(g._loop);
+    var g = LG.game; if (!g || g.running) return; g.running = true; g.last = performance.now(); g.audio.resume();
+    if (g.rafId) cancelAnimationFrame(g.rafId); // a frame still waiting from before the pause
+    g.rafId = requestAnimationFrame(g._loop);
   };
   document.addEventListener('visibilitychange', function () { if (document.hidden) LG.onPause(); else LG.onResume(); });
 
