@@ -36,6 +36,8 @@
     'float fbm(vec2 p){ float s=0., a=0.5; for(int i=0;i<4;i++){ s+=a*vnoise(p); p=p*2.03+vec2(1.7,9.2); a*=0.5; } return s; }'
   ].join('\n');
 
+  // Noise is only worked out where it shows: lava swirl where there is lava, water light where there
+  // is shallow water, wood flames where wood is hot, wall grain on the walls that use it.
   var FS_COMP = '#version 300 es\nprecision highp float;\nprecision highp int;\n' +
     'in vec2 v_uv; out vec4 o;\n' +
     'uniform sampler2D u_fluid, u_sdf, u_mat, u_heat, u_sky;\n' +
@@ -91,12 +93,13 @@
     '   float bevel = 1.-smoothstep(0.0,0.16,depth);\n' +
     '   float light = dot(ns, normalize(vec2(-0.45,-0.9)));\n' +
     '   vec3 base; float rimAmt = 1.0; vec3 rimCol = u_wallRim; float gloss = 0.5;\n' +
-    '   float grainN = fbm(w*3.1);\n' +
+    '   float grainN = 0.;\n' +
     '   if(mat==2){ // wood\n' +
+    '     grainN = fbm(w*3.1);\n' +
     '     float gr = sin((w.x*0.0 + w.y)*22. + fbm(w*vec2(1.5,6.))*6.)*0.5+0.5;\n' +
     '     base = mix(vec3(0.32,0.17,0.07), vec3(0.62,0.38,0.17), gr*0.6+grainN*0.4);\n' +
     '     vec2 tc = (floor(w)+0.5)/u_lvl; float heat = texture(u_heat, tc).r;\n' +
-    '     float fl = fbm(w*4.+vec2(0.,-u_time*3.));\n' +
+    '     float fl = heat > 0. ? fbm(w*4.+vec2(0.,-u_time*3.)) : 0.;\n' +
     '     base = mix(base, vec3(0.08,0.03,0.02), heat*0.8);\n' +
     '     base += vec3(1.0,0.38,0.05)*heat*smoothstep(0.3,0.9,fl)*2.2; emis = max(emis, heat*0.9);\n' +
     '     rimCol = vec3(1.0,0.75,0.45); rimAmt = 0.35; gloss = 0.2;\n' +
@@ -107,6 +110,7 @@
     '       vec2 dd = max(max(r.xy - w, w - r.zw), 0.); if(length(dd) < 1.05){ rimCol = mix(rimCol, u_cupCol[i].rgb, 0.75); base += u_cupCol[i].rgb*0.12; } }\n' +
     '   } else if(mat==4){ // stone formed from lava + water\n' +
     '     float sp = vnoise(w*14.);\n' +
+    '     grainN = fbm(w*3.1);\n' +
     '     base = mix(vec3(0.16,0.15,0.18), vec3(0.34,0.32,0.36), sp) * (0.8+0.4*grainN);\n' +
     '     rimCol = vec3(0.75,0.7,0.8); rimAmt = 0.45; gloss = 0.3;\n' +
     '   } else if(mat==7){ // ice: frosted, cracked, glows warm as lava melts it\n' +
@@ -137,6 +141,7 @@
     '     base = mix(dc, lc, 0.35+0.5*wv) * 1.25; emis = 0.55;\n' +
     '     rimCol = lc*1.6+0.2; rimAmt = 1.5; gloss = 1.0;\n' +
     '   } else { // regular wall\n' +
+    '     grainN = fbm(w*3.1);\n' +
     '     base = u_wall * (0.75 + 0.5*grainN);\n' +
     '     if(u_look==1) base = (u_wall*1.5 + vec3(0.13,0.15,0.2)) * (0.8 + 0.4*grainN);\n' +
     '     base += u_accent*0.05*smoothstep(0.2,1.2,depth);\n' +
@@ -189,7 +194,7 @@
     '   vec3 water = mix(u_fc[0], u_fc[1], depthF);\n' +
     '   vec3 oil = mix(u_fc[2], u_fc[3], depthF*0.8);\n' +
     '   vec2 lw = w*1.4 + vec2(0., u_time*0.25);\n' +
-    '   float ln = fbm(lw*1.8 + fbm(lw*1.2 - u_time*0.1)*1.5);\n' +
+    '   float ln = cw.b > 0. ? fbm(lw*1.8 + fbm(lw*1.2 - u_time*0.1)*1.5) : 0.;\n' +
     '   vec3 lava = mix(u_fc[5], u_fc[4], smoothstep(0.25,0.75,ln)) + vec3(1.0,0.85,0.4)*pow(ln,4.)*1.4;\n' +
     '   vec3 fcol = water*cw.r + oil*cw.g + lava*cw.b;\n' +
     '   vec3 n = normalize(vec3(-grad*3.2, 1.));\n' +
@@ -200,7 +205,7 @@
     '   float opac = mix(0.72, 0.9, depthF)*cw.r + 0.9*cw.g + 1.0*cw.b;\n' +
     '   if(u_look==1) opac = max(opac, 0.9);\n' +
     '   vec3 liq = mix(refr*(0.6+0.4*cw.r), fcol, opac);\n' +
-    '   float caust = smoothstep(0.55,0.9, fbm(w*3.+vec2(u_time*0.5,-u_time*0.3)))*(1.-depthF)*cw.r;\n' +
+    '   float caust = cw.r > 0. && depthF < 1. ? smoothstep(0.55,0.9, fbm(w*3.+vec2(u_time*0.5,-u_time*0.3)))*(1.-depthF)*cw.r : 0.;\n' +
     '   liq += u_fc[0]*caust*0.35;\n' +
     '   float foam = clamp(f.a/max(D,1e-3)*1.6, 0., 1.);\n' +
     '   liq = mix(liq, vec3(0.92,0.98,1.0), foam*0.55*(cw.r+cw.g*0.5));\n' +
