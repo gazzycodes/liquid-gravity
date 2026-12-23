@@ -18,7 +18,7 @@ The app ID is `com.uruj.liquidgravity` from build 7. Builds 1 to 6 used `com.gaz
 - Tap the **right** half of the screen to turn the world clockwise, the **left** half to turn it anticlockwise.
 - Fill every glowing cup with its liquid. A cup seals itself when it is full.
 - There is no tap limit. Par taps or fewer earns three stars, up to two over par earns two, and any finish earns one. Made a wrong turn? **Undo** takes back the last tap, and **Restart** (top right) starts the level fresh.
-- **Hint** (the bulb at the bottom) lights up the side to tap next on a proven route. If your taps have left that route, it first steps back to where they left it. A hint costs no tap: your own tap counts like any other. The first hint on a level asks for a short rewarded ad or 20 drops (every player starts with 3 free ones), and then hints are open until you finish or leave that level. If no ad can load, the hint is free. A small badge on the bulb shows what the next hint costs (FREE, AD, or −1 tap in endless).
+- **Hint** (the bulb at the bottom) lights up the side to tap next on a proven route. If your taps have left that route, it first steps back to where they left it. A hint costs no tap: your own tap counts like any other. The first hint on a level asks for a short rewarded ad or 20 drops (every player starts with 3 free ones), and then hints are open until you finish or leave that level. If no ad can load (no connection, no ad to show, or an ad blocker), the ad button turns off with a note and the hint costs 20 drops; nothing is given free in the app, and an ad that fails to open costs nothing. A small badge on the bulb shows what the next hint costs (FREE, AD, 20 DROPS, or −1 tap in endless).
 - A level only ends early when drains have swallowed so much liquid that the cups can no longer be filled. If the board can no longer be won any other way (stone from water and lava sealing the route, say), a calm "No way through" card offers Undo and Restart.
 - **Daily drop**: one shared level a day, the same for everyone. Beat the par and share your tap count. Play it on days in a row to build a streak.
 - **Endless**: solver-checked levels back to back, getting harder as you go. You start with 5 spare taps. Every tap over par spends one, beating par earns one back (up to 9), and a dead end costs 2. A hint costs 1 spare tap. The run ends when the spares run out; once per run a short ad buys 3 more spare taps. Your best run is saved.
@@ -114,7 +114,9 @@ Settings and the **Leaders** button on the title screen offer **Sign in with Goo
 
 ## Battery
 
-Menus that cover the board draw nothing, the title screen draws at 30 frames a second, and a board where nothing moves drops to 20 until the next tap. Glows and shines on buttons run a few times when a screen opens and then rest, and screens that are hidden never animate.
+Menus that cover the board draw nothing. The title screen draws at full speed while you use it and eases down to 30 frames a second after 20 seconds alone, and a board where nothing moves drops to 20 until the next tap. On 90, 120 and 144 Hz screens the game draws a frame only when the physics has moved (60 times a second), so a fast screen doesn't do two or three times the work.
+
+Sharpness follows how fast the phone really draws: only full-speed frames count. A phone that keeps missing frames steps down a quarter step at a time and steps back up once it has room again; a size it had to leave twice isn't tried again until the next launch. **Settings > Show frame rate** puts a small readout in the corner: frames a second, the screen's refresh rate, and the sharpness in use. Glows and shines on buttons run a few times when a screen opens and then rest, and screens that are hidden never animate.
 
 ## Later
 
