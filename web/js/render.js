@@ -481,6 +481,10 @@
     // graphics chip time, for the frame rate readout, where the phone allows measuring it
     var tq = this.timeGpu ? this.gpuQ() : null;
     if (tq) gl.beginQuery(tq.ext.TIME_ELAPSED_EXT, tq.q);
+    // where the phone has no timer for the graphics chip: once in a while, wait for the chip to
+    // finish everything before this frame, then time this frame from start to finished picture
+    var px1 = null, tS = 0; this.stallMs = 0;
+    if (!tq && this.timeGpu && this.syncProbe) { this.syncProbe = false; px1 = new Uint8Array(4); var t0 = performance.now(); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px1); tS = performance.now(); this.stallMs = tS - t0; }
     this.uploadLevel(sim);
     this.uploadHeat(sim);
     var M = this.matrices(view);
@@ -627,6 +631,7 @@
     gl.uniform4fv(F.u.u_wave, wv);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     if (tq) { gl.endQuery(tq.ext.TIME_ELAPSED_EXT); tq.busy = true; }
+    if (px1) { var t2 = performance.now(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px1); var ms2 = performance.now() - tS; this.stallMs += performance.now() - t2; this.gpuMs = this.gpuMs == null ? ms2 : this.gpuMs * 0.6 + ms2 * 0.4; this.gpuSync = true; }
   };
 
   // one timer query in flight at a time; returns it when it is free to start again

@@ -938,7 +938,7 @@
     var calm = (this.state === 'play' || this.state === 'paused' || this.state === 'result') && Math.abs(v.target - v.angle) < 0.002 && Math.abs(v.vel) < 0.01 && !this.lastFast && !this.fx.n;
     this.idleT = calm ? (this.idleT || 0) + dt : 0;
     // time spent per frame, for the readout (full-speed frames only)
-    if (this.save.fps && !gap) { var P = this.perfSum; P.n++; P.phys += tC - tB; P.draw += tE - tD; P.hud += tF - tE; P.js += performance.now() - tA; }
+    if (this.save.fps && !gap) { var P = this.perfSum; P.n++; P.phys += tC - tB; P.draw += tE - tD - (this.renderer.stallMs || 0); P.hud += tF - tE; P.js += performance.now() - tA - (this.renderer.stallMs || 0); }
   };
 
   // Settings > Show frame rate: frames a second, the screen's rate, sharpness, then where each
@@ -955,8 +955,12 @@
     var line2 = '';
     if (P.n >= 5) {
       var n = P.n, frame = ft ? ft * 1000 : 0, js = P.js / n, gpu = this.renderer.gpuMs;
-      line2 = 'physics ' + f1(P.phys / n) + ' \u00b7 drawing ' + f1(P.draw / n) + ' \u00b7 buttons ' + f1(P.hud / n) +
-        (gpu != null ? ' \u00b7 chip ' + f1(gpu) : '') + (frame ? ' \u00b7 rest ' + f1(Math.max(0, frame - js)) : '') + ' ms \u00b7 glass ' + (document.body.classList.contains('gl-glass') ? 'new' : 'old');
+      // late: frames that took over 1.5 times a 60 Hz frame (a visible hitch)
+      var fts = this.frameTimes.slice(-120), late = fts.length ? Math.round(100 * fts.filter(function (x) { return x > 0.025; }).length / fts.length) : 0;
+      var rest = frame ? Math.max(0, frame - js) : 0;
+      line2 = 'physics ' + f1(P.phys / n) + ' \u00b7 drawing ' + f1(P.draw / n) + ' \u00b7 buttons ' + f1(P.hud / n) + ' \u00b7 rest ' + f1(rest) + ' ms' +
+        '\n' + (gpu != null ? 'graphics chip ' + f1(gpu) + ' ms' + (this.renderer.gpuSync ? ' (sampled)' : '') + ' \u00b7 ' : '') + 'late frames ' + late + '% \u00b7 glass ' + (document.body.classList.contains('gl-glass') ? 'new' : 'old');
+      if ((this.probeN = (this.probeN || 0) + 1) % 4 === 0) this.renderer.syncProbe = true; // one timed frame every 2 s while the readout shows
       this.perfSum = { n: 0, phys: 0, draw: 0, hud: 0, js: 0 };
     } else if (this.lastLine2) line2 = this.lastLine2;
     this.lastLine2 = line2;

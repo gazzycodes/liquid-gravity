@@ -26,6 +26,16 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // The game draws 60 frames a second. Left to itself the screen moves between 60 and 120 Hz,
+        // and each switch upsets the pacing for a frame or two, so it asks for the 60 Hz mode at the
+        // same resolution. Phones without one keep their own choice.
+        try {
+            @Suppress("DEPRECATION")
+            val d = windowManager.defaultDisplay
+            val cur = d.mode
+            val m60 = d.supportedModes.firstOrNull { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight && Math.abs(it.refreshRate - 60f) < 1f }
+            if (m60 != null) window.attributes = window.attributes.also { it.preferredDisplayModeId = m60.modeId }
+        } catch (e: Exception) { }
         window.setDecorFitsSystemWindows(false)
 
         val loader = WebViewAssetLoader.Builder()
