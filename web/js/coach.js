@@ -45,6 +45,7 @@
   Coach.prototype.answer = function (d) {
     var c = this.cur;
     if (!c || d.id !== c.id) return;
+    if (d.progress !== undefined) { c.progress = d.progress; if (this.game.onCoachProgress) this.game.onCoachProgress(c); return; }
     c.nodes = d.nodes;
     if (d.path !== null && d.path !== undefined) { c.state = 'win'; c.path = d.path; }
     else if (d.noWay) c.state = 'noway';

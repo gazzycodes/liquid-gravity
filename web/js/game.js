@@ -672,6 +672,11 @@
     if (this.state !== 'play' || this.ended || !this.def.path) return;
     var self = this;
     this.audio.click();
+    // a second press while it is still looking stops the wait (nothing is charged again)
+    if (this.pendingHint) {
+      this.pendingHint = false; $('btn-hint').classList.remove('wait');
+      this.toast('Stopped waiting. Press the bulb again any time.', 2000); return;
+    }
     // in endless a hint is paid for with a spare tap, like a restart
     if (this.mode === 'endless') {
       if (this.run.spare < 1) { this.toast('No spare taps left for a hint', 1800); return; }
@@ -755,6 +760,11 @@
     return true;
   };
   // the coach's answer for the board as it stands
+  // while the bulb waits on the coach, show how far the search has got and how to stop waiting
+  Game.prototype.onCoachProgress = function (c) {
+    if (!this.pendingHint || c.moves !== this.moves || this.state !== 'play') return;
+    this.toast('Finding a way from here\u2026 ' + Math.round(100 * c.progress) + '%. Press the bulb again to stop waiting.', 1600);
+  };
   Game.prototype.onCoach = function (c) {
     if (c.state === 'win') { this.winnable[c.moves] = true; if (this.pendingHint) this.showHint(); return; }
     if (c.state === 'off') { if (this.pendingHint) this.showHint(); return; }

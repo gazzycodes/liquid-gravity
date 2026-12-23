@@ -56,6 +56,9 @@ const a = +(process.argv[2] || 0), b = +(process.argv[3] || LEVELS.length - 1);
 let asked = 0, wins = 0, gameOver = 0, wrong = 0, far = 0, wrongFar = 0, unknown = 0, verifyBig = 0, otherRoll = 0;
 // STRIDE=n checks every nth board (the endless pool's boards are big, and each proof takes minutes)
 const STRIDE = Math.max(1, +(process.env.STRIDE || 1));
+// FAST=1 (big boards): every game over still gets the full exact search; a 'no way in N taps' bar
+// gets a smaller exact search, and the unseen-roll sample is skipped
+const FAST = !!process.env.FAST;
 for (let i = a; i <= b && i < LEVELS.length; i += STRIDE) {
   const def = LEVELS[i], R = rng(i * 7919 + 13), route = def.path || '';
   const randomTaps = n => Array.from({ length: n }, () => (R() < 0.5 ? 'L' : 'R')).join('');
@@ -76,16 +79,16 @@ for (let i = a; i <= b && i < LEVELS.length; i += STRIDE) {
       if (vr.par !== null && vr.par !== undefined) { wrong++; console.log('WRONG GAME OVER', i + 1, def.name, t.why, t.taps, 'exact search wins', vr.path); }
       else if (vr.tooBig) verifyBig++;
       // a roll the coach never saw: how often chance alone would have opened a way
-      const o = search(st, 40, 1500, false, 7), or = o.result || {};
+      const o = FAST ? { result: {} } : search(st, 40, 1500, false, 7), or = o.result || {};
       if (or.par !== null && or.par !== undefined) { otherRoll++; console.log('OTHER ROLL WINS', i + 1, def.name, t.why, t.taps, or.path); }
       console.log('level', i + 1, def.name || '', t.why, t.taps, 'game over (coach nodes ' + c.nodes + ', exact ' + v.nodes + (vr.tooBig ? ' too big' : ' agrees') + ')');
     } else if (c.clear >= 6) {
       // "no way in the next N taps": an exact search to N taps must find no win either
       far++;
-      const v = search(st, c.clear, 4000, true, 0), vr = v.result || {};
+      const v = search(st, c.clear, FAST ? 1500 : 4000, true, 0), vr = v.result || {};
       if (vr.par !== null && vr.par !== undefined) { wrongFar++; console.log('WRONG FAR', i + 1, def.name, t.why, t.taps, 'clear', c.clear, 'exact wins', vr.path); }
       else if (vr.tooBig) verifyBig++;
-      const o = search(st, c.clear, 1500, false, 7), or = o.result || {};
+      const o = FAST ? { result: {} } : search(st, c.clear, 1500, false, 7), or = o.result || {};
       if (or.par !== null && or.par !== undefined) { otherRoll++; console.log('OTHER ROLL WINS', i + 1, def.name, t.why, t.taps, 'clear', c.clear, or.path); }
       console.log('level', i + 1, def.name || '', t.why, t.taps, 'no way in ' + c.clear + ' (exact ' + v.nodes + (vr.tooBig ? ' too big' : ' agrees') + ')');
     } else unknown++;

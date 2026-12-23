@@ -24,7 +24,12 @@ self.onmessage = function (e) {
   (function run() {
     if (job !== id) return;
     if (!s.done && Date.now() - t0 > limit) { self.postMessage({ id: id, timeout: true, nodes: nodes + s.nodes }); return; }
-    if (!s.step(150)) { setTimeout(run, 0); return; }
+    if (!s.step(150)) {
+      // how far it has got, about once a second, so the game can show it
+      var now = Date.now();
+      if (!run.last || now - run.last > 900) { run.last = now; self.postMessage({ id: id, progress: Math.min(0.99, (roll + s.progress()) / rolls) }); }
+      setTimeout(run, 0); return;
+    }
     var r = s.result || {}; nodes += s.nodes;
     if (r.par !== null && r.par !== undefined) { self.postMessage({ id: id, path: r.path, nodes: nodes, roll: roll }); return; }
     var p = !r.tooBig && !r.cut;
