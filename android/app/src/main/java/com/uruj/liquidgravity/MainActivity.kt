@@ -34,7 +34,10 @@ class MainActivity : Activity() {
             val d = windowManager.defaultDisplay
             val cur = d.mode
             val m60 = d.supportedModes.firstOrNull { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight && Math.abs(it.refreshRate - 60f) < 1f }
-            if (m60 != null) window.attributes = window.attributes.also { it.preferredDisplayModeId = m60.modeId }
+            // only on screens that also have a faster mode at this size: a screen that only does 60
+            // (the Android emulator among them) is left alone
+            val faster = d.supportedModes.any { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight && it.refreshRate > 61f }
+            if (m60 != null && faster) window.attributes = window.attributes.also { it.preferredDisplayModeId = m60.modeId }
         } catch (e: Exception) { }
         window.setDecorFitsSystemWindows(false)
 
