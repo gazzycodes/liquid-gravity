@@ -72,6 +72,7 @@ jobs:
             adb shell dumpsys display | grep -E "mActiveModeId|mDefaultModeId|supportedModes|DisplayModeDirector|mAppRequest" | head -12 >> webview.txt || true
             adb shell dumpsys activity processes | grep -E "ANR|not responding" | head -5 >> webview.txt || true
             if grep -q "LG level" logcat.txt; then echo "SMOKE: a level opened" >> webview.txt; else echo "SMOKE: NO LEVEL OPENED" >> webview.txt; fi
+            grep -E "SMOKE|LiquidGravity|ModeId|supportedModes|AppRequest|ANR|not responding" webview.txt | tail -25 || true
       - name: Keep results on a draft release (not shown to players)
         if: always()
         env:
