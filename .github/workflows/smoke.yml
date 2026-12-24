@@ -7,6 +7,10 @@ permissions:
 
 on:
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release to test (default: the newest build)"
+        required: false
   workflow_run:
     workflows: ["Android build"]
     types: [completed]
@@ -25,7 +29,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag=$(gh release list -R ${{ github.repository }} --exclude-drafts --limit 20 --json tagName -q '[.[] | select(.tagName | startswith("build-"))][0].tagName')
+          tag="${{ github.event.inputs.tag }}"
+          [ -n "$tag" ] || tag=$(gh release list -R ${{ github.repository }} --exclude-drafts --limit 20 --json tagName -q '[.[] | select(.tagName | startswith("build-"))][0].tagName')
+          echo "testing $tag" 
           gh release download "$tag" -R ${{ github.repository }} -p '*.apk' -O app.apk
           ls -la app.apk
       - name: Run on emulator
@@ -63,6 +69,8 @@ jobs:
             adb logcat -d > logcat.txt || true
             grep -E "LiquidGravity|AndroidRuntime|FATAL|chromium" logcat.txt | grep -v CronetUrlRequest > webview.txt || true
             # say plainly whether a level was really opened and played
+            adb shell dumpsys display | grep -E "mActiveModeId|mDefaultModeId|supportedModes|DisplayModeDirector|mAppRequest" | head -12 >> webview.txt || true
+            adb shell dumpsys activity processes | grep -E "ANR|not responding" | head -5 >> webview.txt || true
             if grep -q "LG level" logcat.txt; then echo "SMOKE: a level opened" >> webview.txt; else echo "SMOKE: NO LEVEL OPENED" >> webview.txt; fi
       - name: Keep results on a draft release (not shown to players)
         if: always()
